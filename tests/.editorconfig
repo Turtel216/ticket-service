@@ -1,0 +1,7 @@
+# Test-specific overrides; inherits everything from the root .editorconfig.
+
+[*.cs]
+# Test names describe behaviour with underscores: Expired_seat_is_bookable_without_sweeper
+dotnet_diagnostic.CA1707.severity = none
+# xUnit test classes and fixtures must be public, even though test projects are executables.
+dotnet_diagnostic.CA1515.severity = none
