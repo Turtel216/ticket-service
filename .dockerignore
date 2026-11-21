@@ -1,0 +1,18 @@
+# Only what the build needs goes into the context.
+**/bin/
+**/obj/
+**/TestResults/
+.git/
+.github/
+.vs/
+.vscode/
+.idea/
+.claude/
+docs/
+load/
+tests/
+*.md
+*.local.json
+.env
+Dockerfile
+docker-compose*.yml

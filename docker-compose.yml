@@ -1,0 +1,50 @@
+# Local stack: PostgreSQL, a one-shot migrator, the API and Seq.
+# API: http://localhost:8080   Seq UI: http://localhost:5341
+name: ticketing
+
+x-db-connection: &db-connection
+  ConnectionStrings__Db: Host=db;Database=ticketing;Username=ticketing;Password=ticketing
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ticketing
+      POSTGRES_PASSWORD: ticketing
+      POSTGRES_DB: ticketing
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ticketing -d ticketing"]
+      interval: 5s
+      retries: 10
+
+  migrator:
+    build: { context: ., target: migrator }
+    environment: *db-connection
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    build: { context: ., target: runtime }
+    ports: ["8080:8080"]
+    environment:
+      <<: *db-connection
+      ASPNETCORE_ENVIRONMENT: Development
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-local-dev-only-key-change-me-0123456789}
+      Seq__ServerUrl: http://seq:5341
+      Seed__AdminEmail: admin@example.com
+      Seed__AdminPassword: ${ADMIN_PASSWORD:-ChangeMe123!}
+    depends_on:
+      migrator: { condition: service_completed_successfully }
+      seq: { condition: service_started }
+
+  seq:
+    image: datalust/seq:2026.2.17775
+    environment:
+      ACCEPT_EULA: "Y"
+      SEQ_FIRSTRUN_NOAUTHENTICATION: "true"   # local only
+    ports: ["5341:80"]   # UI and ingestion, inside the network the API uses seq:5341
+
+volumes:
+  pgdata:
