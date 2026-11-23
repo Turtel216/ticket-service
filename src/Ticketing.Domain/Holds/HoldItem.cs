@@ -1,0 +1,6 @@
+using Ticketing.Domain.Common;
+
+namespace Ticketing.Domain.Holds;
+
+/// <summary>A seat of a hold, with its price snapshotted when the hold was placed.</summary>
+public sealed record class HoldItem(Guid SeatId, Money Price);
