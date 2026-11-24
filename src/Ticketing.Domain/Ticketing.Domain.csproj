@@ -1,3 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Innermost layer: no project or package references. -->
+  <ItemGroup>
+    <!-- Seat state changes are internal to the domain (only Hold calls them); unit tests drive them directly. -->
+    <InternalsVisibleTo Include="Ticketing.Domain.Tests" />
+  </ItemGroup>
 </Project>
