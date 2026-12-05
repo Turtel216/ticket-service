@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Ticketing.Domain.Bookings;
 using Ticketing.Domain.Events;
 using Ticketing.Domain.Users;
 
@@ -11,7 +12,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 {
     public DbSet<Event> Events => Set<Event>();
 
-    public DbSet<User> USers => Set<User>();
+    public DbSet<User> Users => Set<User>();
+
+    public DbSet<Booking> Bookings => Set<Booking>();
+    public DbSet<Payment> Payments => Set<Payment>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
         // Enums as text, readable in psql and Seq.
