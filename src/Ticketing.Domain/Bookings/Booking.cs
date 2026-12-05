@@ -16,6 +16,8 @@ public sealed class Booking
 {
     private readonly List<Payment> _payments = [];
 
+    /// <summary>For EF Core, which cannot pass complex properties to a constructor and sets every property itself.</summary>
+    private Booking() => Total = null!;
     private Booking(Guid id, Guid holdId, Guid userId, Guid eventId, Money total, DateTimeOffset createdAt)
     {
         Id = id;

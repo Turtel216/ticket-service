@@ -13,7 +13,7 @@ public static class AppDbContextOptions
     public static TBuilder UseTicketingDatabase<TBuilder>(this TBuilder options, string connectionString)
         where TBuilder : DbContextOptionsBuilder
     {
-        options.UseNpgsql(connectionString);
+        options.UseNpgsql(connectionString).UseSnakeCaseNamingConvention();
         return options;
     }
 }

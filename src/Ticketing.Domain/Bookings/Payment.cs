@@ -23,6 +23,13 @@ public sealed class Payment
         UpdatedAt = now;
     }
 
+    /// <summary>For EF Core, which cannot pass complex properties to a constructor and sets every property itself.</summary>
+    private Payment()
+    {
+        Amount = null!;
+        ProviderKey = null!;
+    }
+
     public Guid Id { get; }
 
     public Guid BookingId { get; }

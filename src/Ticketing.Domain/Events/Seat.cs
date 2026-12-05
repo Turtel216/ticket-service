@@ -24,6 +24,13 @@ public sealed class Seat
         Status = SeatStatus.Available;
     }
 
+    /// <summary>For EF Core, which cannot pass complex properties to a constructor and sets every property itself.</summary>
+    private Seat()
+    {
+        Label = null!;
+        Price = null!;
+    }
+
     public Guid Id { get; }
 
     public Guid EventId { get; }

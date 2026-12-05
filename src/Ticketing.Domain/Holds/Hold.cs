@@ -18,6 +18,9 @@ public sealed class Hold
 {
     private readonly List<HoldItem> _items;
 
+    /// <summary>For EF Core, which cannot pass navigations to a constructor; it fills every property itself.</summary>
+    private Hold() => _items = [];
+
     private Hold(Guid id, Guid userId, Guid eventId, DateTimeOffset createdAt, DateTimeOffset expiresAt, List<HoldItem> items)
     {
         Id = id;
