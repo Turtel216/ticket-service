@@ -1,9 +1,32 @@
+using Serilog;
 using Ticketing.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddSerilog(static (services, logging) => WriteToSeqWhenConfigured(
+        logging.ReadFrom.Configuration(services.GetRequiredService<IConfiguration>()).ReadFrom.Services(services),
+        services.GetRequiredService<IConfiguration>()["Seq:ServerUrl"]));
 
 builder.Services.AddInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
+app.UseSerilogRequestLogging(static options => options.EnrichDiagnosticContext = EnrichRequestSummary);
+
 app.Run();
+
+static LoggerConfiguration WriteToSeqWhenConfigured(LoggerConfiguration logging, string? serverUrl) =>
+    string.IsNullOrWhiteSpace(serverUrl) ? logging : logging.WriteTo.Seq(serverUrl);
+
+static void EnrichRequestSummary(IDiagnosticContext diagnostics, HttpContext http)
+{
+    if (http.GetEndpoint() is RouteEndpoint { RoutePattern.RawText: { } route })
+    {
+        diagnostics.Set("RouteTemplate", route);
+    }
+
+    if (http.User.FindFirst("sub")?.Value is { } userId)
+    {
+        diagnostics.Set("UserId", userId);
+    }
+}
