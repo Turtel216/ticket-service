@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Ticketing.Domain.Bookings;
 using Ticketing.Domain.Events;
+using Ticketing.Domain.Holds;
 using Ticketing.Domain.Users;
 
 namespace Ticketing.Infrastructure.Persistence;
@@ -11,6 +12,10 @@ namespace Ticketing.Infrastructure.Persistence;
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
     public DbSet<Event> Events => Set<Event>();
+
+    public DbSet<Seat> Seats => Set<Seat>();
+
+    public DbSet<Hold> Holds => Set<Hold>();
 
     public DbSet<User> Users => Set<User>();
 
