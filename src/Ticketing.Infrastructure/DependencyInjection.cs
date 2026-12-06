@@ -7,6 +7,12 @@ namespace Ticketing.Infrastructure;
 
 public static class DependencyInjection
 {
+
+    /// <summary>
+    /// Tag of the health checks that must pass before the API takes traffic. The API maps them
+    /// to <c>/health/ready</c> without knowing what they check.
+    /// </summary>
+    public const string ReadinessTag = "ready";
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         // Read eagerly so a missing connection string fails at startup, not on the first request.
@@ -14,6 +20,11 @@ public static class DependencyInjection
             ?? throw new InvalidOperationException(
                 $"Connection string '{AppDbContextOptions.ConnectionStringName}' is not configured.");
 
-        return services.AddDbContext<AppDbContext>(options => options.UseTicketingDatabase(connectionString));
+        services.AddDbContext<AppDbContext>(options => options.UseTicketingDatabase(connectionString));
+
+        // Readiness pings PostgreSQL
+        services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database", tags: [ReadinessTag]);
+
+        return services;
     }
 }

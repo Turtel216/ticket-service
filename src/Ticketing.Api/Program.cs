@@ -1,4 +1,5 @@
 using Serilog;
+using Ticketing.Api.Endpoints;
 using Ticketing.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -12,6 +13,8 @@ builder.Services.AddInfrastructure(builder.Configuration);
 var app = builder.Build();
 
 app.UseSerilogRequestLogging(static options => options.EnrichDiagnosticContext = EnrichRequestSummary);
+
+app.MapHealthEndpoints();
 
 app.Run();
 

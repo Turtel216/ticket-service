@@ -1,0 +1,24 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Ticketing.Infrastructure.Persistence;
+
+namespace Ticketing.IntegrationTests;
+
+/// <summary>
+///  The real API host in memory, wired to the given database. Runs in the Testing enviroment,
+///  so no Development only settings or seeding apply
+/// </summary>
+public sealed class ApiFactory(string connectionString) : WebApplicationFactory<Program>
+{
+    /// <summary>
+    /// Refuses connections at once, for tests of how the API behaves without its database.
+    /// </summary>
+    public const string UnreachableDatabase =
+        "Host=127.0.0.1;Port=1;Database=none;Username=none;Password=none;Timeout=2";
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder) => builder
+        .UseEnvironment("Testing")
+        .UseSetting($"ConnectionStrings:{AppDbContextOptions.ConnectionStringName}", connectionString);
+}
+
+
