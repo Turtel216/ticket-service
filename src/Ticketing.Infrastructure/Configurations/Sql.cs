@@ -22,6 +22,10 @@ internal static class Sql
         where TEnum : struct, Enum =>
         In(column, Enum.GetValues<TEnum>());
 
+
+    /// <summary>Whenever <paramref name="condition"/> holds, so does <paramref name="consequence"/>.</summary>
+    public static string Implies(string condition, string consequence) => $"NOT ({condition}) OR ({consequence})";
+
     /// <summary>Both conditions are true or both are false.</summary>
     public static string Iff(string left, string right) => $"({left}) = ({right})";
 }

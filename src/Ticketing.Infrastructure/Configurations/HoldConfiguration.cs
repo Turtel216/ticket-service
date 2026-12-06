@@ -25,9 +25,8 @@ internal sealed class HoldConfiguration : IEntityTypeConfiguration<Hold>
             // Confirming always has a payment deadline; Active and Released never do. Confirmed and
             // Expired keep whatever they had when they left Confirming or Active.
             table.HasCheckConstraint("ck_holds_payment_deadline",
-                $"({Sql.Is("status", HoldStatus.Confirming)} AND payment_deadline IS NOT NULL)"
-                + $" OR ({Sql.In("status", HoldStatus.Active, HoldStatus.Released)} AND payment_deadline IS NULL)"
-                + $" OR {Sql.In("status", HoldStatus.Confirmed, HoldStatus.Expired)}");
+                $"({Sql.Implies(Sql.Is("status", HoldStatus.Confirming), "payment_deadline IS NOT NULL")})"
+                + $" AND ({Sql.Implies(Sql.In("status", HoldStatus.Active, HoldStatus.Released), "payment_deadline IS NULL")})");
             table.HasCheckConstraint("ck_holds_payment_deadline_after_expiry",
                 "payment_deadline IS NULL OR payment_deadline >= expires_at");
         });

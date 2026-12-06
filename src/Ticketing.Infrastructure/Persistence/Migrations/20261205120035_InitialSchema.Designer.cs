@@ -13,7 +13,7 @@ using Ticketing.Infrastructure.Persistence;
 namespace Ticketing.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261205115026_InitialSchema")]
+    [Migration("20261205120035_InitialSchema")]
     partial class InitialSchema
     {
         /// <inheritdoc />
@@ -385,7 +385,7 @@ namespace Ticketing.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_holds_expires_after_creation", "expires_at > created_at");
 
-                            t.HasCheckConstraint("ck_holds_payment_deadline", "(status = 'Confirming' AND payment_deadline IS NOT NULL) OR (status IN ('Active', 'Released') AND payment_deadline IS NULL) OR status IN ('Confirmed', 'Expired')");
+                            t.HasCheckConstraint("ck_holds_payment_deadline", "(NOT (status = 'Confirming') OR (payment_deadline IS NOT NULL)) AND (NOT (status IN ('Active', 'Released')) OR (payment_deadline IS NULL))");
 
                             t.HasCheckConstraint("ck_holds_payment_deadline_after_expiry", "payment_deadline IS NULL OR payment_deadline >= expires_at");
 

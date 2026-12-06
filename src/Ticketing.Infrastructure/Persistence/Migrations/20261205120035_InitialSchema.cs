@@ -62,7 +62,7 @@ namespace Ticketing.Infrastructure.Persistence.Migrations
                 {
                     table.PrimaryKey("pk_holds", x => x.id);
                     table.CheckConstraint("ck_holds_expires_after_creation", "expires_at > created_at");
-                    table.CheckConstraint("ck_holds_payment_deadline", "(status = 'Confirming' AND payment_deadline IS NOT NULL) OR (status IN ('Active', 'Released') AND payment_deadline IS NULL) OR status IN ('Confirmed', 'Expired')");
+                    table.CheckConstraint("ck_holds_payment_deadline", "(NOT (status = 'Confirming') OR (payment_deadline IS NOT NULL)) AND (NOT (status IN ('Active', 'Released')) OR (payment_deadline IS NULL))");
                     table.CheckConstraint("ck_holds_payment_deadline_after_expiry", "payment_deadline IS NULL OR payment_deadline >= expires_at");
                     table.CheckConstraint("ck_holds_status", "status IN ('Active', 'Confirming', 'Confirmed', 'Released', 'Expired')");
                     table.ForeignKey(
