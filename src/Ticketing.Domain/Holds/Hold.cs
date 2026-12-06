@@ -49,7 +49,11 @@ public sealed class Hold
     public DateTimeOffset? PaymentDeadline { get; private set; }
 
     /// <summary>The held seats in ascending seat ID order.</summary>
-    public IReadOnlyList<HoldItem> Items => _items;
+    /// <remarks>
+    /// Sorted on every read rather than kept sorted. A hold loaded from the database gets its
+    /// items in whatever order the rows come back. A hold has at most a handful of items.
+    /// </remarks>
+    public IReadOnlyList<HoldItem> Items => [.. _items.OrderBy(static item => item.SeatId)];
 
     public Money Total => _items.Select(static item => item.Price).Aggregate(static (sum, price) => sum + price);
 
@@ -254,7 +258,7 @@ public sealed class Hold
     private void EnsureSeatsMatchItems(IReadOnlyCollection<Seat> seats)
     {
         // Items are stored in ascending seat ID order.
-        if (!seats.Select(static seat => seat.Id).Order().SequenceEqual(_items.Select(static item => item.SeatId)))
+        if (!seats.Select(static seat => seat.Id).Order().SequenceEqual(Items.Select(static item => item.SeatId)))
         {
             throw new ArgumentException($"The seats passed are not exactly the seats of hold {Id}.", nameof(seats));
         }

@@ -99,6 +99,40 @@ public sealed class MappingTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Hold_whose_items_load_out_of_seat_order_still_moves_its_seats()
+    {
+        var seeded = await SaveAsync(postgres);
+        var hold = await PlaceHoldAsync(seeded, seeded.Customer, seatCount: 3);
+
+        // EF Core orders an included collection by its parent only, so without an index scan the
+        // items come back in heap order. A no-op update moves the lowest seat's item to the end.
+        await using (var db = postgres.CreateDbContext())
+        {
+            await db.Database.ExecuteSqlAsync(
+                $"UPDATE hold_items SET price_minor = price_minor WHERE seat_id = {hold.Items[0].SeatId}", Ct);
+        }
+
+        await using (var db = postgres.CreateDbContext())
+        {
+            await db.Database.OpenConnectionAsync(Ct);
+            await db.Database.ExecuteSqlRawAsync("SET enable_indexscan = off; SET enable_bitmapscan = off", Ct);
+
+            var rowOrder = await db.Database
+                .SqlQuery<Guid>($"SELECT seat_id AS \"Value\" FROM hold_items WHERE hold_id = {hold.Id}")
+                .ToListAsync(Ct);
+            rowOrder.SequenceEqual(rowOrder.Order()).ShouldBeFalse("precondition: the rows must come back out of seat order");
+
+            var loaded = await db.Holds.SingleAsync(h => h.Id == hold.Id, Ct);
+            loaded.Items.ShouldBe(hold.Items, "Items are in seat order whatever the row order");
+            loaded.Release(await LoadSeatsAsync(db, loaded), Now.AddMinutes(1)).Value();
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await using var read = postgres.CreateDbContext();
+        (await read.Holds.SingleAsync(h => h.Id == hold.Id, Ct)).Status.ShouldBe(HoldStatus.Released);
+    }
+
+    [Fact]
     public async Task Payment_started_on_a_loaded_booking_is_inserted_next_to_the_first()
     {
         var seeded = await SaveAsync(postgres);
