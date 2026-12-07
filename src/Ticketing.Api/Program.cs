@@ -1,5 +1,6 @@
 using Serilog;
 using Ticketing.Api.Endpoints;
+using Ticketing.Api.ErrorHandling;
 using Ticketing.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,11 +9,17 @@ builder.Services.AddSerilog(static (services, logging) => WriteToSeqWhenConfigur
         logging.ReadFrom.Configuration(services.GetRequiredService<IConfiguration>()).ReadFrom.Services(services),
         services.GetRequiredService<IConfiguration>()["Seq:ServerUrl"]));
 
+builder.Services.AddProblemDetails(static options => options.CustomizeProblemDetails = ProblemDetailsMapper.Customize);
+
 builder.Services.AddInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
 app.UseSerilogRequestLogging(static options => options.EnrichDiagnosticContext = EnrichRequestSummary);
+
+app.UseExceptionHandler();
+
+app.UseStatusCodePages();
 
 app.MapHealthEndpoints();
 
