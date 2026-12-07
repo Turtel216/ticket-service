@@ -1,6 +1,7 @@
 using Serilog;
 using Ticketing.Api.Endpoints;
 using Ticketing.Api.ErrorHandling;
+using Ticketing.Application;
 using Ticketing.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -10,6 +11,11 @@ builder.Services.AddSerilog(static (services, logging) => WriteToSeqWhenConfigur
         services.GetRequiredService<IConfiguration>()["Seq:ServerUrl"]));
 
 builder.Services.AddProblemDetails(static options => options.CustomizeProblemDetails = ProblemDetailsMapper.Customize);
+
+// Request bodies are checked against their DataAnnotations before a handler runs. 400 means validation_failed.
+builder.Services.AddValidation();
+
+builder.Services.AddApplication();
 
 builder.Services.AddInfrastructure(builder.Configuration);
 
@@ -22,6 +28,9 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 
 app.MapHealthEndpoints();
+
+var api = app.MapGroup("/api/v1");
+api.MapAuthEndpoints();
 
 app.Run();
 

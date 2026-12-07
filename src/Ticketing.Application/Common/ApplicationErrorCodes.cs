@@ -6,4 +6,5 @@ namespace Ticketing.Application.Common;
 public static class ApplicationErrorCodes
 {
     public const string NotFound = "not_found";
+    public const string EmailTaken = "email_taken";
 }
