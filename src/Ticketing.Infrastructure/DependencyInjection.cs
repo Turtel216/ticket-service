@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Ticketing.Application.Abstractions;
 using Ticketing.Infrastructure.Persistence;
 
 namespace Ticketing.Infrastructure;
@@ -21,6 +22,7 @@ public static class DependencyInjection
                 $"Connection string '{AppDbContextOptions.ConnectionStringName}' is not configured.");
 
         services.AddDbContext<AppDbContext>(options => options.UseTicketingDatabase(connectionString));
+        services.AddScoped<IAppDbContext>(static services => services.GetRequiredService<AppDbContext>());
 
         // Readiness pings PostgreSQL
         services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database", tags: [ReadinessTag]);

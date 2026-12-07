@@ -12,7 +12,7 @@ namespace Ticketing.Domain.Holds;
 /// <c>hold_not_active</c>. Two kinds of call are caller bugs and throw: firing a
 /// time-triggered transition (<see cref="Expire"/>, <see cref="AbandonCheckout"/>) before its
 /// time, and passing seats that are not exactly this hold's seats.
-/// Seats are always changed in ascending ID order (AGENTS.md, Must 7).
+/// Seats are always changed in ascending ID order.
 /// </remarks>
 public sealed class Hold
 {

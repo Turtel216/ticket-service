@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Ticketing.Application.Abstractions;
 using Ticketing.Domain.Bookings;
 using Ticketing.Domain.Events;
 using Ticketing.Domain.Holds;
@@ -9,7 +10,7 @@ namespace Ticketing.Infrastructure.Persistence;
 /// <summary>
 /// the database enforces every invariant it can.
 /// </summary>
-public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options), IAppDbContext
 {
     public DbSet<Event> Events => Set<Event>();
 
