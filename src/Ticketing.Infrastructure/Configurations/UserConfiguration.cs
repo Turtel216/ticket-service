@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Ticketing.Application.Common;
 using Ticketing.Domain.Common;
 using Ticketing.Domain.Users;
 
@@ -7,9 +8,6 @@ namespace Ticketing.Infrastructure.Persistence.Configurations;
 
 internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
 {
-    /// <summary>Named because the register handler recognises its unique violation as <c>email_taken</c>.</summary>
-    public const string EmailIndex = "ux_users_email";
-
     public void Configure(EntityTypeBuilder<User> builder)
     {
         builder.ToTable("users", static table =>
@@ -26,8 +24,9 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(static u => u.Email)
             .HasConversion(static email => email.Value, static value => ToEmail(value));
 
-        // Email is trimmed and lower-cased before it gets here, so one mailbox is one row.
-        builder.HasIndex(static u => u.Email).HasDatabaseName(EmailIndex).IsUnique();
+        // Email is trimmed and lower-cased before it gets here, so one mailbox is one row. Named because
+        // the register handler recognises its violation as email_taken.
+        builder.HasIndex(static u => u.Email).HasDatabaseName(UniqueIndexes.UsersEmail).IsUnique();
     }
 
     // Rows were validated on the way in; a row that fails now is corrupt, not a user error.

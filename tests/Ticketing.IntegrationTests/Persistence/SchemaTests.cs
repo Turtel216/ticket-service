@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Ticketing.Application.Common;
 using Ticketing.Domain.Bookings;
 using Ticketing.Domain.Events;
 using Ticketing.Domain.Holds;
@@ -99,7 +100,7 @@ public sealed class SchemaTests(PostgresFixture postgres)
         await using var duplicate = postgres.CreateDbContext();
         duplicate.Users.Add(User.Register(existing.Email, "other-hash", UserRole.Customer, Now));
 
-        await ShouldViolateUniqueAsync(duplicate.SaveChangesAsync(Ct), "ux_users_email");
+        await ShouldViolateUniqueAsync(duplicate.SaveChangesAsync(Ct), UniqueIndexes.UsersEmail);
     }
 
     [Fact]
@@ -219,13 +220,8 @@ public sealed class SchemaTests(PostgresFixture postgres)
         return booking;
     }
 
-    private static async Task ShouldViolateUniqueAsync(Task write, string index)
-    {
-        var violation = await ViolationOf(write);
-
-        violation.SqlState.ShouldBe(PostgresErrorCodes.UniqueViolation);
-        violation.ConstraintName.ShouldBe(index);
-    }
+    private static async Task ShouldViolateUniqueAsync(Task write, string index) =>
+        (await Should.ThrowAsync<UniqueConstraintException>(write)).Constraint.ShouldBe(index);
 
     private static async Task<PostgresException> ViolationOf(Task write)
     {
@@ -233,19 +229,11 @@ public sealed class SchemaTests(PostgresFixture postgres)
         {
             await write;
         }
-        catch (Exception exception) when (AsPostgres(exception) is { } postgres)
+        catch (PostgresException postgres)
         {
             return postgres;
         }
 
         throw new ShouldAssertException("Expected the database to reject the write, but it succeeded.");
     }
-
-    // Raw SQL throws PostgresException; SaveChanges wraps it in a DbUpdateException.
-    private static PostgresException? AsPostgres(Exception exception) => exception switch
-    {
-        PostgresException postgres => postgres,
-        { InnerException: PostgresException postgres } => postgres,
-        _ => null,
-    };
 }

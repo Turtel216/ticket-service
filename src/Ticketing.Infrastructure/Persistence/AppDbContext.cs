@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Ticketing.Application.Abstractions;
+using Ticketing.Application.Common;
 using Ticketing.Domain.Bookings;
 using Ticketing.Domain.Events;
 using Ticketing.Domain.Holds;
@@ -23,6 +25,26 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<Payment> Payments => Set<Payment>();
 
+    /// <summary>
+    /// Provider errors that a handler answers with an error code
+    /// leave as Application exceptions, so handlers never see Npgsql types.
+    /// </summary>
+    /// <exception cref="UniqueConstraintException">The write broke a unique index.</exception>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: { } constraint,
+        })
+        {
+            throw new UniqueConstraintException(constraint, e);
+        }
+    }
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
         // Enums as text, readable in psql and Seq.
         configurationBuilder.Properties<Enum>().HaveConversion<string>();
