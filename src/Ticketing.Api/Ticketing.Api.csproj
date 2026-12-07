@@ -1,7 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <UserSecretsId>5d0c4f53-6f8e-4c1b-9d43-7e2a8b0c9f61</UserSecretsId>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Ticketing.Application\Ticketing.Application.csproj" />
-    <!-- Composition root only: Api registers Infrastructure in DI and must not use AppDbContext directly. -->
     <ProjectReference Include="..\Ticketing.Infrastructure\Ticketing.Infrastructure.csproj" />
   </ItemGroup>
 

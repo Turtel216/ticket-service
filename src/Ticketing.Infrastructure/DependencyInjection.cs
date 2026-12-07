@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Ticketing.Application.Abstractions;
 using Ticketing.Infrastructure.Auth;
 using Ticketing.Infrastructure.Persistence;
@@ -25,7 +26,16 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>(options => options.UseTicketingDatabase(connectionString));
         services.AddScoped<IAppDbContext>(static services => services.GetRequiredService<AppDbContext>());
 
+        services.TryAddSingleton(TimeProvider.System);
+
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
+
+        // A missing or short signing key fails at startup
+        services.AddOptions<JwtOptions>()
+            .BindConfiguration(JwtOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();
 
         // Readiness pings PostgreSQL
         services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database", tags: [ReadinessTag]);

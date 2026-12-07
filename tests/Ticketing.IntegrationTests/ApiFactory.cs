@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Ticketing.Infrastructure.Auth;
 using Ticketing.Infrastructure.Persistence;
 
 namespace Ticketing.IntegrationTests;
@@ -16,9 +17,13 @@ public sealed class ApiFactory(string connectionString) : WebApplicationFactory<
     public const string UnreachableDatabase =
         "Host=127.0.0.1;Port=1;Database=none;Username=none;Password=none;Timeout=2";
 
+
+    /// <summary>The HS256 key the API signs and validates with, for tests that forge their own tokens.</summary>
+    public const string SigningKey = "integration-tests-signing-key-0123456789";
     protected override void ConfigureWebHost(IWebHostBuilder builder) => builder
         .UseEnvironment("Testing")
-        .UseSetting($"ConnectionStrings:{AppDbContextOptions.ConnectionStringName}", connectionString);
+        .UseSetting($"ConnectionStrings:{AppDbContextOptions.ConnectionStringName}", connectionString)
+        .UseSetting($"{JwtOptions.SectionName}:{nameof(JwtOptions.SigningKey)}", SigningKey);
 }
 
 
