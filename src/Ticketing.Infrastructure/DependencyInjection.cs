@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Ticketing.Application.Abstractions;
+using Ticketing.Infrastructure.Auth;
 using Ticketing.Infrastructure.Persistence;
 
 namespace Ticketing.Infrastructure;
@@ -23,6 +24,8 @@ public static class DependencyInjection
 
         services.AddDbContext<AppDbContext>(options => options.UseTicketingDatabase(connectionString));
         services.AddScoped<IAppDbContext>(static services => services.GetRequiredService<AppDbContext>());
+
+        services.AddSingleton<IPasswordHasher, PasswordHasher>();
 
         // Readiness pings PostgreSQL
         services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database", tags: [ReadinessTag]);
