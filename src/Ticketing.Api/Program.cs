@@ -23,6 +23,11 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 builder.Services.AddTicketingAuth();
 
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddAdminSeed();
+}
+
 var app = builder.Build();
 
 app.UseSerilogRequestLogging(static options => options.EnrichDiagnosticContext = EnrichRequestSummary);

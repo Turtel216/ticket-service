@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Ticketing.Application.Abstractions;
 using Ticketing.Infrastructure.Auth;
 using Ticketing.Infrastructure.Persistence;
+using Ticketing.Infrastructure.Seeding;
 
 namespace Ticketing.Infrastructure;
 
@@ -41,5 +42,19 @@ public static class DependencyInjection
         services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database", tags: [ReadinessTag]);
 
         return services;
+    }
+
+    /// <summary>
+    /// Seeds the Admin from the <c>Seed</c> section at startup. Development and Docker Compose only.
+    /// The API calls this in the Development environment and nowhere else.
+    /// </summary>
+    public static IServiceCollection AddAdminSeed(this IServiceCollection services)
+    {
+        services.AddOptions<SeedOptions>()
+            .BindConfiguration(SeedOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        return services.AddHostedService<AdminSeedService>();
     }
 }
