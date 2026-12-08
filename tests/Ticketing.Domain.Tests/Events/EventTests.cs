@@ -111,4 +111,30 @@ public sealed class EventTests
 
         disagreements.ShouldBeEmpty();
     }
+
+    [Fact]
+    public void Event_without_seats_is_rejected() =>
+    DraftEvent().CreateSeats([], Now).ShouldBeFailure(ErrorCodes.ValidationFailed);
+
+    [Fact]
+    public void Two_seats_at_one_position_are_rejected()
+    {
+        var error = DraftEvent()
+            .CreateSeats([Spec("A", "1", 1, 4500), Spec("A", "1", 2, 4500), Spec("A", "1", 1, 3000)], Now)
+            .ShouldBeFailure(ErrorCodes.ValidationFailed);
+
+        error.Message.ShouldContain("A-1-1");
+    }
+
+    [Fact]
+    public void Seats_priced_in_two_currencies_are_rejected() =>
+        DraftEvent()
+            .CreateSeats([Spec("A", "1", 1, 4500), new SeatSpec(Label("A", "1", 2), Money.Create(4500, "USD").ShouldBeSuccess())], Now)
+            .ShouldBeFailure(ErrorCodes.ValidationFailed);
+
+    private static SeatSpec Spec(string section, string row, int number, long price) =>
+        new(Label(section, row, number), Eur(price));
+
+    private static SeatLabel Label(string section, string row, int number) =>
+        SeatLabel.Create(section, row, number).ShouldBeSuccess();
 }

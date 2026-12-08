@@ -40,6 +40,11 @@ public sealed class Event
         : startsAt <= now ? DomainError.Validation($"An event must start in the future, not at {startsAt:O}.")
         : new Event(Guid.CreateVersion7(now), name.Trim(), venue.Trim(), startsAt, now);
 
+    public Result<IReadOnlyList<Seat>> CreateSeats(IReadOnlyCollection<SeatSpec> layout, DateTimeOffset now) =>
+        CheckLayout(layout) is { } error
+        ? error
+        : Result.Success<IReadOnlyList<Seat>>([.. layout.Select(spec => Seat.Create(Id, spec.Label, spec.Price, now))]);
+
     /// <summary>Holds are allowed only while the event is OnSale and has not started yet.</summary>
     public bool IsOnSaleAt(DateTimeOffset now) => Status == EventStatus.OnSale && now < StartsAt;
 
@@ -68,4 +73,15 @@ public sealed class Event
 
     /// <summary>Stops all sales for good. Closing a closed event changes nothing.</summary>
     public void Close() => Status = EventStatus.Closed;
+
+    private static DomainError? CheckLayout(IReadOnlyCollection<SeatSpec> layout) =>
+        layout.Count == 0 ? DomainError.Validation("An event needs at least one seat.")
+        : DuplicateLabels(layout) is [_, ..] duplicates ? DomainError.Validation(
+                $"{duplicates.Count} seat position appear more than once, such as {string.Join(", ", duplicates.Take(5))}.")
+                : layout.Select(static spec => spec.Price.Currency).Distinct().Skip(1).Any()
+                ? DomainError.Validation("All seats of an event must be priced in one currency")
+                : null;
+
+    private static List<SeatLabel> DuplicateLabels(IEnumerable<SeatSpec> layout) =>
+        [.. layout.GroupBy(static spec => spec.Label).Where(static group => group.Skip(1).Any()).Select(static group => group.Key)];
 }
