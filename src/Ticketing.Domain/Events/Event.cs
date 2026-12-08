@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Linq.Expressions;
 using Ticketing.Domain.Common;
 
 namespace Ticketing.Domain.Events;
@@ -41,6 +42,13 @@ public sealed class Event
 
     /// <summary>Holds are allowed only while the event is OnSale and has not started yet.</summary>
     public bool IsOnSaleAt(DateTimeOffset now) => Status == EventStatus.OnSale && now < StartsAt;
+
+    /// <summary>
+    /// <see cref="IsOnSaleAt"/> as an expression EF Core translates to SQL, the upcoming events a
+    /// visitor can buy seats for. The two must agree.
+    /// </summary>
+    public static Expression<Func<Event, bool>> OnSaleAt(DateTimeOffset now) =>
+        @event => @event.Status == EventStatus.OnSale && now < @event.StartsAt;
 
     public Result<Unit> Publish(DateTimeOffset now)
     {

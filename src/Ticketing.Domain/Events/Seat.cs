@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Ticketing.Domain.Common;
 
 namespace Ticketing.Domain.Events;
@@ -62,6 +63,13 @@ public sealed class Seat
         Status == SeatStatus.Held && HeldUntil <= now ? SeatStatus.Available : Status;
 
     public bool IsAvailableAt(DateTimeOffset now) => StatusAt(now) == SeatStatus.Available;
+
+    /// <summary>
+    /// <see cref="IsAvailableAt"/> as an expression EF Core translates to SQL, for counting and
+    /// finding free seats in the database. The two must agree.
+    /// </summary>
+    public static Expression<Func<Seat, bool>> AvailableAt(DateTimeOffset now) =>
+        seat => seat.Status == SeatStatus.Available || (seat.Status == SeatStatus.Held && seat.HeldUntil <= now);
 
     internal bool IsHeldBy(Guid holdId) => Status == SeatStatus.Held && HoldId == holdId;
 
