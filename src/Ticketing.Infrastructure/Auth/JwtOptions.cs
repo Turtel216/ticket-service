@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text;
 using Microsoft.IdentityModel.Tokens;
+using Ticketing.Infrastructure.Configuration;
 
 namespace Ticketing.Infrastructure.Auth;
 
@@ -26,10 +27,10 @@ public sealed class JwtOptions
     [MinLength(32)]
     public string SigningKey { get; set; } = string.Empty;
 
-    [Range(typeof(TimeSpan), "00:01:00", "1.00:00:00")]
+    [TimeSpanRange("00:01:00", "1.00:00:00")]
     public TimeSpan Lifetime { get; set; } = TimeSpan.FromMinutes(60);
 
-    [Range(typeof(TimeSpan), "00:00:00", "00:05:00")]
+    [TimeSpanRange("00:00:00", "00:05:00")]
     public TimeSpan ClockSkew { get; set; } = TimeSpan.FromSeconds(30);
 
     internal SigningCredentials SigningCredentials =>
