@@ -21,4 +21,10 @@ internal static class AuthApi
 
     public static async Task<JsonElement> JsonAsync(this HttpResponseMessage response) =>
         await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+
+    public static Task<HttpResponseMessage> LoginAsync(this HttpClient client, object body) =>
+        client.PostAsJsonAsync("/api/v1/auth/login", body, Ct);
+
+    public static Task<HttpResponseMessage> LoginAsync(this HttpClient client, string email, string password = Password) =>
+        client.LoginAsync(new { email, password });
 }

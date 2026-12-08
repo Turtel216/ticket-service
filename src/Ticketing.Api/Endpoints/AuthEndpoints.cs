@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Ticketing.Api.ErrorHandling;
+using Ticketing.Application.Abstractions;
+using Ticketing.Application.Auth.Login;
 using Ticketing.Application.Auth.Register;
 
 namespace Ticketing.Api.Endpoints;
@@ -12,6 +14,7 @@ internal static class AuthEndpoints
         var auth = api.MapGroup("/auth").WithTags("Auth").AllowAnonymous();
 
         auth.MapPost("/register", RegisterAsync);
+        auth.MapPost("login", LoginAsync);
 
         return api;
     }
@@ -20,4 +23,9 @@ internal static class AuthEndpoints
     private static async Task<Results<Created<RegisteredUser>, ProblemHttpResult>> RegisterAsync(
         RegisterCommand command, RegisterHandler handler, CancellationToken cancellationToken) =>
         (await handler.Handle(command, cancellationToken)).ToHttpResult(static user => TypedResults.Created((string?)null, user));
+
+    // { accessToken, expiresAt }
+    private static async Task<Results<Ok<IssuedToken>, ProblemHttpResult>> LoginAsync(
+        LoginCommand command, LoginHandler handler, CancellationToken cancellationToken) =>
+        (await handler.Handle(command, cancellationToken)).ToHttpResult(TypedResults.Ok);
 }

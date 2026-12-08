@@ -7,4 +7,5 @@ public static class ApplicationErrorCodes
 {
     public const string NotFound = "not_found";
     public const string EmailTaken = "email_taken";
+    public const string InvalidCredentials = "invalid_credentials";
 }

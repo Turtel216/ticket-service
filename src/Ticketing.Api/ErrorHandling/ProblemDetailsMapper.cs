@@ -30,7 +30,7 @@ internal static class ProblemDetailsMapper
     public static int StatusCodeFor(string code) => code switch
     {
         ErrorCodes.ValidationFailed => StatusCodes.Status400BadRequest,
-        ApiErrorCodes.Unauthenticated => StatusCodes.Status401Unauthorized,
+        ApiErrorCodes.Unauthenticated or ApplicationErrorCodes.InvalidCredentials => StatusCodes.Status401Unauthorized,
         ApplicationErrorCodes.NotFound => StatusCodes.Status404NotFound,
         ErrorCodes.SeatsUnavailable or ErrorCodes.HoldNotActive or ErrorCodes.EventNotOnSale
             or ApplicationErrorCodes.EmailTaken => StatusCodes.Status409Conflict,
@@ -56,7 +56,10 @@ internal static class ProblemDetailsMapper
         }
     }
 
-    /// <summary>The code for statuses that have only one meaning in this API; null for the rest (409 has several).</summary>
+    /// <summary>
+    /// The code for statuses that have only one meaning when the framework writes them, null for the rest
+    /// (409 has several). A 401 from the framework is always a token problem, only login answers invalid_credentials.
+    /// </summary>
     public static string? DefaultCodeFor(int statusCode) => statusCode switch
     {
         StatusCodes.Status400BadRequest => ErrorCodes.ValidationFailed,
