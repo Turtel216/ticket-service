@@ -1,8 +1,10 @@
 using Serilog;
+using Ticketing.Api.Auth;
 using Ticketing.Api.Endpoints;
 using Ticketing.Api.ErrorHandling;
 using Ticketing.Application;
 using Ticketing.Infrastructure;
+using Ticketing.Infrastructure.Auth;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,6 +21,8 @@ builder.Services.AddApplication();
 
 builder.Services.AddInfrastructure(builder.Configuration);
 
+builder.Services.AddTicketingAuth();
+
 var app = builder.Build();
 
 app.UseSerilogRequestLogging(static options => options.EnrichDiagnosticContext = EnrichRequestSummary);
@@ -28,6 +32,9 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 
 app.MapHealthEndpoints();
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 var api = app.MapGroup("/api/v1");
 api.MapAuthEndpoints();
@@ -44,7 +51,7 @@ static void EnrichRequestSummary(IDiagnosticContext diagnostics, HttpContext htt
         diagnostics.Set("RouteTemplate", route);
     }
 
-    if (http.User.FindFirst("sub")?.Value is { } userId)
+    if (http.User.FindFirst(JwtClaims.Subject)?.Value is { } userId)
     {
         diagnostics.Set("UserId", userId);
     }

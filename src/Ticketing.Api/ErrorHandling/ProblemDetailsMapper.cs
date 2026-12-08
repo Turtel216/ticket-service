@@ -31,6 +31,7 @@ internal static class ProblemDetailsMapper
     {
         ErrorCodes.ValidationFailed => StatusCodes.Status400BadRequest,
         ApiErrorCodes.Unauthenticated or ApplicationErrorCodes.InvalidCredentials => StatusCodes.Status401Unauthorized,
+        ApiErrorCodes.Forbidden => StatusCodes.Status403Forbidden,
         ApplicationErrorCodes.NotFound => StatusCodes.Status404NotFound,
         ErrorCodes.SeatsUnavailable or ErrorCodes.HoldNotActive or ErrorCodes.EventNotOnSale
             or ApplicationErrorCodes.EmailTaken => StatusCodes.Status409Conflict,
@@ -64,6 +65,7 @@ internal static class ProblemDetailsMapper
     {
         StatusCodes.Status400BadRequest => ErrorCodes.ValidationFailed,
         StatusCodes.Status401Unauthorized => ApiErrorCodes.Unauthenticated,
+        StatusCodes.Status403Forbidden => ApiErrorCodes.Forbidden,
         StatusCodes.Status404NotFound => ApplicationErrorCodes.NotFound,
         StatusCodes.Status429TooManyRequests => ApiErrorCodes.RateLimited,
         _ => null,

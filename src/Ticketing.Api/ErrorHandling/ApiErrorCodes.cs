@@ -7,5 +7,6 @@ namespace Ticketing.Api.ErrorHandling;
 internal static class ApiErrorCodes
 {
     public const string Unauthenticated = "unauthenticated";
+    public const string Forbidden = "forbidden";
     public const string RateLimited = "rate_limited";
 }
