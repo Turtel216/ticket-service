@@ -49,4 +49,27 @@ public static class Result
     public static Result<T> Success<T>(T value) => new Result<T>.Success(value);
 
     public static Result<T> Failure<T>(DomainError error) => new Result<T>.Failure(error);
+
+    /// <summary>
+    /// Applies <paramref name="f"/> to each item in order and collects the values, or returns the
+    /// first failure without mapping the items after it.
+    /// </summary>
+    public static Result<IReadOnlyList<TOut>> Traverse<T, TOut>(this IEnumerable<T> source, Func<T, Result<TOut>> f)
+    {
+        var values = new List<TOut>();
+
+        foreach (var item in source)
+        {
+            switch (f(item))
+            {
+                case Result<TOut>.Success(var value):
+                    values.Add(value);
+                    break;
+                case Result<TOut>.Failure(var error):
+                    return error;
+            }
+        }
+
+        return Success<IReadOnlyList<TOut>>(values);
+    }
 }

@@ -57,4 +57,28 @@ public sealed class ResultTests
         Result.Failure<int>(_error)
             .Bind<string>(static _ => throw new InvalidOperationException("must not run"))
             .ShouldBe(Result.Failure<string>(_error));
+
+    [Fact]
+    public void Traverse_collects_every_value_in_order() =>
+        Enumerable.Range(1, 3).Traverse(static v => Result.Success(v * 10)).ShouldBeSuccess().ShouldBe([10, 20, 30]);
+
+    [Fact]
+    public void Traverse_of_nothing_is_an_empty_success() =>
+        Array.Empty<int>().Traverse(Result.Success).ShouldBeSuccess().ShouldBeEmpty();
+
+    [Fact]
+    public void Traverse_returns_the_first_failure_and_maps_nothing_after_it()
+    {
+        var first = DomainError.Validation("first");
+        var mapped = new List<int>();
+
+        var result = Enumerable.Range(1, 4).Traverse(v =>
+        {
+            mapped.Add(v);
+            return v >= 2 ? Result.Failure<int>(v == 2 ? first : _error) : v;
+        });
+
+        result.ShouldBe(Result.Failure<IReadOnlyList<int>>(first));
+        mapped.ShouldBe([1, 2]);
+    }
 }
