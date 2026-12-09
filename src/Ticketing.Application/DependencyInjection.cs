@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ticketing.Application.Auth.Login;
 using Ticketing.Application.Auth.Register;
 using Ticketing.Application.Auth.SeedAdmin;
+using Ticketing.Application.Events.GetSeatMap;
 
 namespace Ticketing.Application;
 
@@ -11,5 +12,6 @@ public static class DependencyInjection
     public static IServiceCollection AddApplication(this IServiceCollection services) => services
         .AddScoped<RegisterHandler>()
         .AddScoped<LoginHandler>()
-        .AddScoped<SeedAdminHandler>();
+        .AddScoped<SeedAdminHandler>()
+        .AddScoped<GetSeatMapHandler>();
 }

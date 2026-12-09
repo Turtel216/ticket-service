@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Serilog;
 using Ticketing.Api.Auth;
 using Ticketing.Api.Endpoints;
@@ -13,6 +14,9 @@ builder.Services.AddSerilog(static (services, logging) => WriteToSeqWhenConfigur
         services.GetRequiredService<IConfiguration>()["Seq:ServerUrl"]));
 
 builder.Services.AddProblemDetails(static options => options.CustomizeProblemDetails = ProblemDetailsMapper.Customize);
+
+builder.Services.ConfigureHttpJsonOptions(static options =>
+        options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // Request bodies are checked against their DataAnnotations before a handler runs. 400 means validation_failed.
 builder.Services.AddValidation();
@@ -43,6 +47,7 @@ app.UseAuthorization();
 
 var api = app.MapGroup("/api/v1");
 api.MapAuthEndpoints();
+api.MapEventEndpoints();
 
 app.Run();
 
