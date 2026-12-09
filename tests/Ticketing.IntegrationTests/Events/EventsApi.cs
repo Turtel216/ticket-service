@@ -7,4 +7,7 @@ internal static class EventsApi
 
     public static Task<HttpResponseMessage> GetSeatMapAsync(this HttpClient client, Guid eventId) =>
         client.GetAsync(new Uri($"/api/v1/events/{eventId}/seats", UriKind.Relative), Ct);
+
+    public static Task<HttpResponseMessage> GetEventAsync(this HttpClient client, Guid eventId) =>
+        client.GetAsync(new Uri($"/api/v1/events/{eventId}", UriKind.Relative), Ct);
 }
