@@ -5,6 +5,7 @@ using Ticketing.Application.Events;
 using Ticketing.Application.Events.CreateEvent;
 using Ticketing.Application.Events.GetEventDetails;
 using Ticketing.Application.Events.GetSeatMap;
+using Ticketing.Application.Events.ListEvents;
 
 namespace Ticketing.Api.Endpoints;
 
@@ -19,6 +20,7 @@ internal static class EventEndpoints
     {
         var events = api.MapGroup("/events").WithTags("Events");
 
+        events.MapGet("", ListEventsAsync).AllowAnonymous();
         events.MapPost("", CreateEventAsync).RequireAuthorization(AuthPolicies.Admin);
         events.MapGet("/{eventId:guid}", GetEventAsync).AllowAnonymous().WithName(GetEventRoute);
         events.MapGet("/{eventId:guid}/seats", GetSeatMapAsync).AllowAnonymous();
@@ -26,6 +28,9 @@ internal static class EventEndpoints
         return api;
     }
 
+    private static async Task<Results<Ok<EventPage>, ProblemHttpResult>> ListEventsAsync(
+            [AsParameters] ListEventsQuery query, ListEventsHandler handler, CancellationToken cancellationToken) =>
+        (await handler.Handle(query, cancellationToken)).ToHttpResult(TypedResults.Ok);
     private static async Task<Results<Ok<SeatMap>, ProblemHttpResult>> GetSeatMapAsync(
         Guid eventId, GetSeatMapHandler handler, CancellationToken cancellationToken) =>
         (await handler.Handle(new GetSeatMapQuery(eventId), cancellationToken)).ToHttpResult(TypedResults.Ok);

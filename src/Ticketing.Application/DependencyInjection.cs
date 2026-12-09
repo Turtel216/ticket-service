@@ -5,6 +5,7 @@ using Ticketing.Application.Auth.SeedAdmin;
 using Ticketing.Application.Events.CreateEvent;
 using Ticketing.Application.Events.GetEventDetails;
 using Ticketing.Application.Events.GetSeatMap;
+using Ticketing.Application.Events.ListEvents;
 
 namespace Ticketing.Application;
 
@@ -17,5 +18,6 @@ public static class DependencyInjection
         .AddScoped<SeedAdminHandler>()
         .AddScoped<CreateEventHandler>()
         .AddScoped<GetEventDetailsHandler>()
-        .AddScoped<GetSeatMapHandler>();
+        .AddScoped<GetSeatMapHandler>()
+        .AddScoped<ListEventsHandler>();
 }
