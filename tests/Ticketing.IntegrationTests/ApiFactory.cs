@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Ticketing.Infrastructure.Auth;
 using Ticketing.Infrastructure.Persistence;
@@ -26,11 +28,11 @@ public sealed class ApiFactory(string connectionString, TimeProvider? time = nul
         .UseEnvironment("Testing")
         .UseSetting($"ConnectionStrings:{AppDbContextOptions.ConnectionStringName}", connectionString)
         .UseSetting($"{JwtOptions.SectionName}:{nameof(JwtOptions.SigningKey)}", SigningKey)
-        .ConfigureServices(services =>
+        .ConfigureTestServices(services =>
                 {
                     if (time is not null)
                     {
-                        services.AddSingleton(time);
+                        services.Replace(ServiceDescriptor.Singleton(time));
                     }
                 });
 }
