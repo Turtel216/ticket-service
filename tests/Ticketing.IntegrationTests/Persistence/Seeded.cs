@@ -5,24 +5,26 @@ using Ticketing.Domain.Users;
 
 namespace Ticketing.IntegrationTests.Persistence;
 
-/// <summary>An on-sale event with seats and a customer, already saved. Every run gets fresh IDs and email.</summary>
-internal sealed record Seeded(Event Event, IReadOnlyList<Seat> Seats, User Customer)
+/// <summary>An on-sale event with seats and a customer, already saved. Every run gets fresh IDs and email
+/// The seats A-1-1 and A-1-2 and so on, in that order.</summary>
+public sealed record Seeded(Event Event, IReadOnlyList<Seat> Seats, User Customer)
 {
     /// <summary>Whole seconds, so values survive PostgreSQL's microsecond timestamps unchanged.</summary>
     public static DateTimeOffset Now { get; } = new(2026, 12, 4, 15, 0, 0, TimeSpan.Zero);
 
     public static HoldPolicy Policy => HoldPolicy.Default;
 
-    public static async Task<Seeded> SaveAsync(PostgresFixture postgres, int seatCount = 3)
+    public static async Task<Seeded> SaveAsync(PostgresFixture postgres, int seatCount = 3, DateTimeOffset? at = null)
     {
-        var @event = Event.Create("Concert", "Arena", Now.AddDays(30), Now).Value();
-        @event.Publish(Now).Value();
+        var now = at ?? Now;
+        var @event = Event.Create("Concert", "Arena", now.AddDays(30), now).Value();
+        @event.Publish(now).Value();
         IReadOnlyList<Seat> seats =
         [
             .. Enumerable.Range(1, seatCount).Select(number => Seat.Create(
-                @event.Id, SeatLabel.Create("A", "1", number).Value(), Money.Create(4500, "EUR").Value(), Now)),
+                @event.Id, SeatLabel.Create("A", "1", number).Value(), Money.Create(4500, "EUR").Value(), now)),
         ];
-        var customer = NewCustomer();
+        var customer = NewCustomer(now);
 
         await using var db = postgres.CreateDbContext();
         db.Events.Add(@event);
@@ -32,8 +34,8 @@ internal sealed record Seeded(Event Event, IReadOnlyList<Seat> Seats, User Custo
         return new Seeded(@event, seats, customer);
     }
 
-    public static User NewCustomer() =>
-        User.Register(Email.Create($"customer-{Guid.NewGuid():N}@example.com").Value(), "hash", UserRole.Customer, Now);
+    public static User NewCustomer(DateTimeOffset? at = null) =>
+        User.Register(Email.Create($"customer-{Guid.NewGuid():N}@example.com").Value(), "hash", UserRole.Customer, at ?? Now);
 }
 
 internal static class ResultExtensions

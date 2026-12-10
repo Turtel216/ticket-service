@@ -63,6 +63,12 @@ public abstract class IntegrationTest : IAsyncLifetime
     }
 
     /// <summary>
+    /// Saves an on sale event starting 30 days from the test's clock,
+    /// with <paramref name="seatCount"/> seats priced 45.00, and a customer to hold them for. Put seats in other states with <see cref="Events.SeatStates"/>.
+    /// </summary>
+    protected Task<Seeded> SeedEventAsync(int seatCount = 3) => Seeded.SaveAsync(Postgres, seatCount, Time.GetUtcNow());
+
+    /// <summary>
     /// A client of the API that sends <paramref name="user"/>s token, or no token at all./// </summary>
     protected HttpClient CreateClient(TestUser? user = null)
     {
