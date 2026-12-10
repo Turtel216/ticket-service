@@ -15,4 +15,16 @@ public sealed class ApiFactoryTests
 
         api.Services.GetServices<TimeProvider>().ShouldHaveSingleItem().ShouldBeSameAs(time);
     }
+
+    [Fact]
+    public async Task Disposing_the_factory_stps_the_hosts_derived_from_it()
+    {
+        var api = new ApiFactory(ApiFactory.UnreachableDatabase);
+        var derived = api.WithWebHostBuilder(static _ => { });
+        var services = derived.Services;
+
+        await api.DisposeAsync();
+
+        Should.Throw<ObjectDisposedException>(() => services.GetRequiredService<TimeProvider>());
+    }
 }
