@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.Extensions.Time.Testing;
 using Ticketing.Application.Events.ListEvents;
 using Ticketing.Domain.Events;
 using Ticketing.IntegrationTests.Auth;
@@ -10,23 +9,11 @@ using static Ticketing.IntegrationTests.Persistence.Seeded;
 namespace Ticketing.IntegrationTests.Events;
 
 /// <summary>
-/// <c>GET /events</c> lists upcoming OnSale events in start order, keyset-paged. Other tests add events to
-/// the same database meanwhile, so these walk every page and check their own events within the whole list.
+/// <c>GET /events</c> lists upcoming OnSale events in start order, keyset-paged. Each test starts on an
+/// empty database, so the list holds exactly the events the test saved.
 /// </summary>
-public sealed class ListEventsTests : IAsyncDisposable
+public sealed class ListEventsTests(PostgresFixture postgres) : IntegrationTest(postgres)
 {
-    private readonly PostgresFixture _postgres;
-    private readonly FakeTimeProvider _time = new(Now);
-    private readonly ApiFactory _api;
-
-    public ListEventsTests(PostgresFixture postgres)
-    {
-        _postgres = postgres;
-        _api = new ApiFactory(postgres.ConnectionString, _time);
-    }
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     [Fact]
     public async Task Only_on_sale_events_that_have_not_started_are_listed()
     {
@@ -35,10 +22,10 @@ public sealed class ListEventsTests : IAsyncDisposable
         var draft = await SaveEventAsync(Now.AddDays(1), EventStatus.Draft);
         var closed = await SaveEventAsync(Now.AddDays(1), EventStatus.Closed);
 
-        _time.SetUtcNow(Now.AddHours(2));
-        var listed = (await WalkAsync(limit: ListEventsQuery.MaxLimit)).Select(static e => e.GetProperty("id").GetGuid()).ToHashSet();
+        Time.SetUtcNow(Now.AddHours(2));
+        var listed = await WalkAsync(limit: ListEventsQuery.MaxLimit);
 
-        new[] { upcoming, started, draft, closed }.Where(listed.Contains).ShouldBe([upcoming]);
+        listed.Select(static e => e.GetProperty("id").GetGuid()).ShouldBe([upcoming]);
     }
 
     [Fact]
@@ -46,10 +33,11 @@ public sealed class ListEventsTests : IAsyncDisposable
     {
         var id = await SaveEventAsync(Now.AddDays(2), EventStatus.OnSale);
 
-        var listed = (await WalkAsync(limit: ListEventsQuery.MaxLimit)).Single(e => e.GetProperty("id").GetGuid() == id);
+        var listed = (await WalkAsync(limit: ListEventsQuery.MaxLimit)).ShouldHaveSingleItem();
 
         listed.ShouldSatisfyAllConditions(
-            () => listed.GetProperty("name").GetString().ShouldBe("Concert"),
+                () => listed.GetProperty("id").GetGuid().ShouldBe(id),
+        () => listed.GetProperty("name").GetString().ShouldBe("Concert"),
             () => listed.GetProperty("venue").GetString().ShouldBe("Arena"),
             () => listed.GetProperty("startsAt").GetDateTimeOffset().ShouldBe(Now.AddDays(2)));
     }
@@ -59,20 +47,15 @@ public sealed class ListEventsTests : IAsyncDisposable
     {
         // Three events at one instant: with two per page, a page boundary always falls among them.
         var tied = Now.AddDays(60);
-        Guid[] mine =
-        [
-            await SaveEventAsync(tied.AddMinutes(-1), EventStatus.OnSale),
-            .. await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => SaveEventAsync(tied, EventStatus.OnSale))),
-            await SaveEventAsync(tied.AddMinutes(1), EventStatus.OnSale),
-        ];
+
+        var first = await SaveEventAsync(tied.AddMinutes(-1), EventStatus.OnSale);
+        var ties = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => SaveEventAsync(tied, EventStatus.OnSale)));
+        var last = await SaveEventAsync(tied.AddMinutes(1), EventStatus.OnSale);
 
         var events = await WalkAsync(limit: 2);
 
-        var ids = events.Select(static e => e.GetProperty("id").GetGuid()).ToList();
-        ids.ShouldBeUnique();
-        mine.ShouldBeSubsetOf(ids);
-        var starts = events.Select(static e => e.GetProperty("startsAt").GetDateTimeOffset()).ToList();
-        starts.ShouldBe([.. starts.Order()]);
+        // Ties break on the ID; .NET orders GUIDs as PostgreSQL orders UUIDs.
+        events.Select(static e => e.GetProperty("id").GetGuid()).ShouldBe([first, .. ties.Order(), last]);
     }
 
     [Fact]
@@ -96,13 +79,11 @@ public sealed class ListEventsTests : IAsyncDisposable
     [InlineData("cursor=OTAwMDAwMDAwMDAwMDAwMDAwMDowMTkzYTVjMmFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMQ")]  // ticks that fit a long but not a DateTimeOffset
     public async Task A_bad_limit_or_cursor_answers_400_validation_failed(string query)
     {
-        var response = await _api.CreateClient().GetAsync(new Uri($"/api/v1/events?{query}", UriKind.Relative), Ct);
+        var response = await CreateClient().GetAsync(new Uri($"/api/v1/events?{query}", UriKind.Relative), Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await response.JsonAsync()).GetProperty("code").GetString().ShouldBe("validation_failed");
     }
-
-    public ValueTask DisposeAsync() => _api.DisposeAsync();
 
     /// <summary>Every listed event, following nextCursor until the last page.</summary>
     private async Task<List<JsonElement>> WalkAsync(int limit)
@@ -122,7 +103,7 @@ public sealed class ListEventsTests : IAsyncDisposable
 
     private async Task<JsonElement> PageAsync(string? cursor, int? limit)
     {
-        var response = await _api.CreateClient().ListEventsAsync(cursor, limit);
+        var response = await CreateClient().ListEventsAsync(cursor, limit);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var page = await response.JsonAsync();
         page.GetProperty("items").GetArrayLength().ShouldBeLessThanOrEqualTo(limit ?? ListEventsQuery.DefaultLimit);
@@ -143,7 +124,7 @@ public sealed class ListEventsTests : IAsyncDisposable
             @event.Close();
         }
 
-        await using var db = _postgres.CreateDbContext();
+        await using var db = CreateDbContext();
         db.Events.Add(@event);
         await db.SaveChangesAsync(Ct);
         return @event.Id;

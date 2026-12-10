@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.Extensions.Time.Testing;
 using Ticketing.Domain.Common;
 using Ticketing.Domain.Events;
 using Ticketing.IntegrationTests.Auth;
@@ -10,26 +9,14 @@ using static Ticketing.IntegrationTests.Persistence.Seeded;
 namespace Ticketing.IntegrationTests.Events;
 
 /// <summary><c>GET /events/{eventId}/seats</c> shows every seat as the availability rule reads it.</summary>
-public sealed class SeatMapTests : IAsyncDisposable
+public sealed class SeatMapTests(PostgresFixture postgres) : IntegrationTest(postgres)
 {
-    private readonly PostgresFixture _postgres;
-    private readonly FakeTimeProvider _time = new(Now);
-    private readonly ApiFactory _api;
-
-    public SeatMapTests(PostgresFixture postgres)
-    {
-        _postgres = postgres;
-        _api = new ApiFactory(postgres.ConnectionString, _time);
-    }
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private HttpClient Client => _api.CreateClient();
+    private HttpClient Client => CreateClient();
 
     [Fact]
     public async Task Anyone_sees_each_seat_with_its_label_price_and_status()
     {
-        var seeded = await SaveAsync(_postgres, seatCount: 1);
+        var seeded = await SeedEventAsync(seatCount: 1);
         var seat = seeded.Seats[0];
 
         var response = await Client.GetSeatMapAsync(seeded.Event.Id);
@@ -62,13 +49,13 @@ public sealed class SeatMapTests : IAsyncDisposable
     [Fact]
     public async Task Held_seats_free_up_when_their_hold_lapses_even_without_the_sweeper()
     {
-        var seeded = await SaveAsync(_postgres, seatCount: 4);
+        var seeded = await SeedEventAsync(seatCount: 4);
         var (held, lapsed, sold) = (seeded.Seats[1], seeded.Seats[2], seeded.Seats[3]);
-        await _postgres.HoldAsync(seeded.Event.Id, [lapsed.Id], at: Now);                  // held until Now + 10 min
-        await _postgres.HoldAsync(seeded.Event.Id, [held.Id], at: Now.AddMinutes(5));      // held until Now + 15 min
-        await _postgres.SellAsync(seeded.Event.Id, [sold.Id], at: Now);
+        await Postgres.HoldAsync(seeded.Event.Id, [lapsed.Id], at: Now);                  // held until Now + 10 min
+        await Postgres.HoldAsync(seeded.Event.Id, [held.Id], at: Now.AddMinutes(5));      // held until Now + 15 min
+        await Postgres.SellAsync(seeded.Event.Id, [sold.Id], at: Now);
 
-        _time.SetUtcNow(Now.AddMinutes(12));
+        Time.SetUtcNow(Now.AddMinutes(12));
         var statuses = (await SeatsAsync(seeded.Event.Id)).Select(static s => s.GetProperty("status").GetString());
 
         // Seats A-1-1 to A-1-4: free, held, lapsed, sold.
@@ -83,8 +70,6 @@ public sealed class SeatMapTests : IAsyncDisposable
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await response.JsonAsync()).GetProperty("code").GetString().ShouldBe("not_found");
     }
-
-    public ValueTask DisposeAsync() => _api.DisposeAsync();
 
     private async Task<List<JsonElement>> SeatsAsync(Guid eventId)
     {
@@ -102,7 +87,7 @@ public sealed class SeatMapTests : IAsyncDisposable
         var seats = @event.CreateSeats(
             [.. labels.Select(l => new SeatSpec(SeatLabel.Create(l.Section, l.Row, l.Number).Value(), price))], Now).Value();
 
-        await using var db = _postgres.CreateDbContext();
+        await using var db = CreateDbContext();
         db.Events.Add(@event);
         foreach (var seat in seats)
         {

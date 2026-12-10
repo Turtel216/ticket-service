@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Time.Testing;
 using Ticketing.Application.Events.CreateEvent;
 using Ticketing.Domain.Users;
 using Ticketing.IntegrationTests.Auth;
@@ -11,28 +10,16 @@ using static Ticketing.IntegrationTests.Persistence.Seeded;
 namespace Ticketing.IntegrationTests.Events;
 
 /// <summary><c>POST /events</c>: an Admin creates an event, on sale at once, with its whole seat layout.</summary>
-public sealed class CreateEventTests : IAsyncDisposable
+public sealed class CreateEventTests(PostgresFixture postgres) : IntegrationTest(postgres)
 {
-    private readonly PostgresFixture _postgres;
-    private readonly FakeTimeProvider _time = new(Now);
-    private readonly ApiFactory _api;
-
-    public CreateEventTests(PostgresFixture postgres)
-    {
-        _postgres = postgres;
-        _api = new ApiFactory(postgres.ConnectionString, _time);
-    }
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private string AdminToken => Tokens.For(UserRole.Admin, _time);
+    private string AdminToken => Tokens.For(UserRole.Admin, Time);
 
     [Fact]
     public async Task An_admin_creates_an_event_that_is_on_sale_with_every_seat_available()
     {
         var body = NewEvent(Now, Section("A", Row("1", 2), Row("2", 1, amount: 3000)), Section("B", Row("1", 1)));
 
-        var response = await _api.CreateClient().CreateEventAsync(body, AdminToken);
+        var response = await CreateClient().CreateEventAsync(body, AdminToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         var created = await response.JsonAsync();
@@ -42,7 +29,7 @@ public sealed class CreateEventTests : IAsyncDisposable
             () => created.GetProperty("startsAt").GetDateTimeOffset().ShouldBe(Now.AddDays(30)),
             () => created.GetProperty("status").GetString().ShouldBe("OnSale"),
             () => created.GetProperty("availableSeats").GetInt32().ShouldBe(4));
-        var seats = await (await _api.CreateClient().GetSeatMapAsync(created.GetProperty("id").GetGuid())).JsonAsync();
+        var seats = await (await CreateClient().GetSeatMapAsync(created.GetProperty("id").GetGuid())).JsonAsync();
         seats.GetProperty("seats").EnumerateArray()
             .Select(static s => (
                 s.GetProperty("label").GetString(),
@@ -54,19 +41,19 @@ public sealed class CreateEventTests : IAsyncDisposable
     [Fact]
     public async Task The_location_points_at_the_new_event()
     {
-        var response = await _api.CreateClient().CreateEventAsync(NewEvent(Now, Section("A", Row("1", 1))), AdminToken);
+        var response = await CreateClient().CreateEventAsync(NewEvent(Now, Section("A", Row("1", 1))), AdminToken);
         var id = (await response.JsonAsync()).GetProperty("id").GetGuid();
 
         response.Headers.Location.ShouldNotBeNull().AbsolutePath.ShouldBe($"/api/v1/events/{id}");
-        var fetched = await _api.CreateClient().GetAsync(response.Headers.Location, Ct);
+        var fetched = await CreateClient().GetAsync(response.Headers.Location, Ct);
         (await fetched.JsonAsync()).GetProperty("id").GetGuid().ShouldBe(id);
     }
 
     [Fact]
     public async Task A_customer_gets_403_forbidden()
     {
-        var response = await _api.CreateClient()
-            .CreateEventAsync(NewEvent(Now, Section("A", Row("1", 1))), Tokens.For(UserRole.Customer, _time));
+        var response = await CreateClient()
+            .CreateEventAsync(NewEvent(Now, Section("A", Row("1", 1))), Tokens.For(UserRole.Customer, Time));
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await response.JsonAsync()).GetProperty("code").GetString().ShouldBe("forbidden");
@@ -75,7 +62,7 @@ public sealed class CreateEventTests : IAsyncDisposable
     [Fact]
     public async Task An_anonymous_caller_gets_401_unauthenticated()
     {
-        var response = await _api.CreateClient().CreateEventAsync(NewEvent(Now, Section("A", Row("1", 1))), token: null);
+        var response = await CreateClient().CreateEventAsync(NewEvent(Now, Section("A", Row("1", 1))), token: null);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await response.JsonAsync()).GetProperty("code").GetString().ShouldBe("unauthenticated");
@@ -114,15 +101,13 @@ public sealed class CreateEventTests : IAsyncDisposable
             body[key] = value?.DeepClone();
         }
 
-        var response = await _api.CreateClient().CreateEventAsync(body, AdminToken);
+        var response = await CreateClient().CreateEventAsync(body, AdminToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, because);
         response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
         (await response.JsonAsync()).GetProperty("code").GetString().ShouldBe("validation_failed", because);
         var name = body["name"]!.GetValue<string>();
-        await using var db = _postgres.CreateDbContext();
+        await using var db = CreateDbContext();
         (await db.Events.CountAsync(e => e.Name == name, Ct)).ShouldBe(0, because);
     }
-
-    public ValueTask DisposeAsync() => _api.DisposeAsync();
 }
