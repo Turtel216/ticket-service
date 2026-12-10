@@ -36,9 +36,21 @@ public abstract class IntegrationTest : IAsyncLifetime
     // Reset before rather than after, so a failed test leaves its rows behind to look at.
     public async ValueTask InitializeAsync() => await Postgres.ResetAsync(Ct);
 
+    /// <summary>
+    /// Fails the test if the database breaks an invariant on the test's clock. Runs
+    /// after every test on its own; call it mid-test too, such as between the rounds of a race.
+    /// </summary>
+    protected Task AssertInvariantsAsync() => Invariants.AssertAsync(Postgres, Time.GetUtcNow(), Ct);
     public async ValueTask DisposeAsync()
     {
-        await Api.DisposeAsync();
-        GC.SuppressFinalize(this);
+        try
+        {
+            await AssertInvariantsAsync();
+        }
+        finally
+        {
+            await Api.DisposeAsync();
+            GC.SuppressFinalize(this);
+        }
     }
 }
