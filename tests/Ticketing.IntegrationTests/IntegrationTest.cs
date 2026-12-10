@@ -1,5 +1,9 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using Ticketing.Application.Abstractions;
+using Ticketing.Domain.Users;
 using Ticketing.Infrastructure.Persistence;
+using Ticketing.IntegrationTests.Auth;
 using Ticketing.IntegrationTests.Persistence;
 
 namespace Ticketing.IntegrationTests;
@@ -11,6 +15,8 @@ namespace Ticketing.IntegrationTests;
 /// </summary>
 public abstract class IntegrationTest : IAsyncLifetime
 {
+    // hash the one test password once per run and not once per user for speed.
+    private static string? _passwordHash;
     protected IntegrationTest(PostgresFixture postgres)
     {
         Postgres = postgres;
@@ -32,6 +38,38 @@ public abstract class IntegrationTest : IAsyncLifetime
 
     /// <summary>A fresh unit of work on the test database, as a request would get one.</summary>
     protected AppDbContext CreateDbContext() => Postgres.CreateDbContext();
+
+    protected async Task<TestUser> CreateUserAsync(UserRole role = UserRole.Customer) =>
+        (await CreateUsersAsync(1, role))[0];
+
+    /// <summary>Saves <paramref name="count"/> users in one write, for tests that need a crowd, such as a race.</summary>
+    protected async Task<IReadOnlyList<TestUser>> CreateUsersAsync(int count, UserRole role = UserRole.Customer)
+    {
+        var passwordHash = _passwordHash ??= Api.Services.GetRequiredService<IPasswordHasher>().Hash(AuthApi.Password);
+        var tokens = Api.Services.GetRequiredService<ITokenIssuer>();
+        var now = Time.GetUtcNow();
+
+        IReadOnlyList<User> users =
+        [
+        .. Enumerable.Range(0, count).Select(_ => User.Register(
+                    Email.Create(AuthApi.NewEmail(role.ToString().ToLowerInvariant())).Value(), passwordHash, role, now
+                    )),
+        ];
+
+        await using var db = CreateDbContext();
+        db.Users.AddRange(users);
+        await db.SaveChangesAsync(Ct);
+        return [.. users.Select(user => new TestUser(user.Id, user.Email.Value, role, tokens.Issue(user).AccessToken))];
+    }
+
+    /// <summary>
+    /// A client of the API that sends <paramref name="user"/>s token, or no token at all./// </summary>
+    protected HttpClient CreateClient(TestUser? user = null)
+    {
+        var client = Api.CreateClient();
+        client.DefaultRequestHeaders.Authorization = user?.Authorization;
+        return client;
+    }
 
     // Reset before rather than after, so a failed test leaves its rows behind to look at.
     public async ValueTask InitializeAsync() => await Postgres.ResetAsync(Ct);
