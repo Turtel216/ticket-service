@@ -12,6 +12,9 @@ namespace Ticketing.Infrastructure.Persistence;
 /// <summary>
 /// the database enforces every invariant it can.
 /// </summary>
+/// <exception cref="ConcurrencyConflictException">
+/// A row's version (<c>xmin</c>) changed since it was read; the whole write was rolled back.
+/// </exception>
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options), IAppDbContext
 {
     public DbSet<Event> Events => Set<Event>();
@@ -35,6 +38,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         try
         {
             return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException e)
+        {
+            throw new ConcurrencyConflictException(e);
         }
         catch (DbUpdateException e) when (e.InnerException is PostgresException
         {
