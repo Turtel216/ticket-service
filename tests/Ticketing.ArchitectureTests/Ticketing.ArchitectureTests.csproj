@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
   <ItemGroup>
     <ProjectReference Include="..\..\src\Ticketing.Domain\Ticketing.Domain.csproj" />
     <ProjectReference Include="..\..\src\Ticketing.Application\Ticketing.Application.csproj" />
@@ -7,4 +6,7 @@
     <ProjectReference Include="..\..\src\Ticketing.Api\Ticketing.Api.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="NetArchTest.Rules" />
+  </ItemGroup>
 </Project>

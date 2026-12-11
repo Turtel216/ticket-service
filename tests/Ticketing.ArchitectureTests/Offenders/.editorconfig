@@ -1,0 +1,8 @@
+# Offenders are stubs shaped to break (or pass) one architecture rule each; they never run.
+
+[*.cs]
+# Handler stubs have the instance Handle signature and parameters of a real handler, unused.
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.IDE0060.severity = none
+# A visible mutable field is the offence the domain mutation rule looks for.
+dotnet_diagnostic.CA1051.severity = none
