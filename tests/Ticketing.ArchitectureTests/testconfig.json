@@ -1,0 +1,9 @@
+{
+  // The rules read the production assemblies' IL, and coverlet rewrites those assemblies in place
+  // with its hit trackers, so the rules would judge coverlet's code. Nothing here is instrumented.
+  "platformOptions": {
+    "Coverlet": {
+      "exclude": "[*]*"
+    }
+  }
+}
