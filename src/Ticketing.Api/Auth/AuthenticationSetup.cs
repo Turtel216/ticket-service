@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
+using Ticketing.Application.Abstractions;
 using Ticketing.Domain.Users;
 using Ticketing.Infrastructure.Auth;
 
@@ -9,7 +10,7 @@ internal static class AuthenticationSetup
 {
     /// <summary>
     /// Bearer tokens checked with the same <see cref="JwtOptions"/> the issuer signs with, and the
-    /// role-based policies.
+    /// role-based policies, plus the  <see cref="ICurrentUser"/> handlers read the caller from.
     /// </summary>
     public static IServiceCollection AddTicketingAuth(this IServiceCollection services)
     {
@@ -26,6 +27,9 @@ internal static class AuthenticationSetup
             .AddPolicy(AuthPolicies.Admin, static policy => policy.RequireRole(nameof(UserRole.Admin)))
             .AddPolicy(AuthPolicies.Customer, static policy => policy.RequireRole(nameof(UserRole.Customer)));
 
+        // Handlerslearn who is calling from the validated token, not from the request body
+        services.AddHttpContextAccessor();
+        services.AddScoped<ICurrentUser, HttpCurrentUser>();
         return services;
     }
 }
