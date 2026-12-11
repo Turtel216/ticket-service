@@ -1,5 +1,5 @@
 # Format check, build, every test (Testcontainers included) and the Docker images, on each push to
-# main and each pull request..
+# main and each pull request
 name: ci
 
 on:
@@ -51,22 +51,25 @@ jobs:
         run: dotnet build -c Release --no-restore
 
       - name: Check the model has no unmigrated changes
-        run: dotnet ef migrations has-pending-model-changes --project src/Ticketing.Infrastructure -c Release --no-build
+        # The long form is required: in dotnet ef, -c means --context.
+        run: dotnet ef migrations has-pending-model-changes --project src/Ticketing.Infrastructure --configuration Release --no-build
 
       - name: Test
+        id: test
         run: >-
           dotnet test -c Release --no-build
           --coverlet --coverlet-output-format cobertura --coverlet-include '[Ticketing.*]*'
           --report-trx
           --results-directory TestResults
 
-      # Writes the coverage table to the job summary; Domain is gated (DESIGN.md Section 13).
+      # Writes the coverage table to the job summary; Domain is gated.
+      # This and the upload also run when tests fail, but not when an earlier step kept them from running.
       - name: Summarise coverage
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
         run: dotnet run .github/scripts/CoverageSummary.cs -- TestResults Ticketing.Domain=90
 
       - name: Upload test results
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
         uses: actions/upload-artifact@v7
         with:
           name: test-results

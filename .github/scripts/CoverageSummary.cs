@@ -21,7 +21,9 @@ if (gates.Contains(null))
     return Usage();
 }
 
-var reports = Directory.GetFiles(resultsDirectory, "coverage.cobertura.*.xml", SearchOption.AllDirectories);
+var reports = Directory.Exists(resultsDirectory)
+    ? Directory.GetFiles(resultsDirectory, "coverage.cobertura.*.xml", SearchOption.AllDirectories)
+    : [];
 if (reports.Length == 0)
 {
     Console.Error.WriteLine($"::error title=Coverage::No Cobertura reports under '{resultsDirectory}'.");
