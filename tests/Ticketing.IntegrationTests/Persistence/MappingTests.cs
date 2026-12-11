@@ -10,16 +10,14 @@ using static Ticketing.IntegrationTests.Persistence.Seeded;
 namespace Ticketing.IntegrationTests.Persistence;
 
 /// <summary>Each aggregate survives a save and a load in a fresh context unchanged.</summary>
-public sealed class MappingTests(PostgresFixture postgres)
+public sealed class MappingTests(PostgresFixture postgres) : IntegrationTest(postgres)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     [Fact]
     public async Task Event_and_seats_round_trip_with_label_price_and_status()
     {
-        var seeded = await SaveAsync(postgres);
+        var seeded = await SeedEventAsync();
 
-        await using var db = postgres.CreateDbContext();
+        await using var db = CreateDbContext();
         var @event = await db.Events.SingleAsync(e => e.Id == seeded.Event.Id, Ct);
         var seats = await db.Seats.Where(s => s.EventId == seeded.Event.Id).OrderBy(static s => s.Id).ToListAsync(Ct);
 
@@ -39,13 +37,13 @@ public sealed class MappingTests(PostgresFixture postgres)
     {
         var user = User.Register(
             Email.Create($"  Ann-{Guid.NewGuid():N}@Example.COM ").Value(), "hash", UserRole.Admin, Now);
-        await using (var db = postgres.CreateDbContext())
+        await using (var db = CreateDbContext())
         {
             db.Users.Add(user);
             await db.SaveChangesAsync(Ct);
         }
 
-        await using var read = postgres.CreateDbContext();
+        await using var read = CreateDbContext();
         var loaded = await read.Users.SingleAsync(u => u.Email == user.Email, Ct);
 
         loaded.ShouldSatisfyAllConditions(
@@ -59,10 +57,10 @@ public sealed class MappingTests(PostgresFixture postgres)
     [Fact]
     public async Task Hold_round_trips_with_its_items_and_holds_its_seats()
     {
-        var seeded = await SaveAsync(postgres);
+        var seeded = await SeedEventAsync();
         var hold = await PlaceHoldAsync(seeded, seeded.Customer, seatCount: 2);
 
-        await using var db = postgres.CreateDbContext();
+        await using var db = CreateDbContext();
         var loaded = await db.Holds.SingleAsync(h => h.Id == hold.Id, Ct);
         var seats = await db.Seats.Where(s => s.HoldId == hold.Id).ToListAsync(Ct);
 
@@ -81,10 +79,10 @@ public sealed class MappingTests(PostgresFixture postgres)
     [Fact]
     public async Task Loaded_hold_moves_its_loaded_seats()
     {
-        var seeded = await SaveAsync(postgres);
+        var seeded = await SeedEventAsync();
         var hold = await PlaceHoldAsync(seeded, seeded.Customer, seatCount: 3);
 
-        await using (var db = postgres.CreateDbContext())
+        await using (var db = CreateDbContext())
         {
             var loaded = await db.Holds.SingleAsync(h => h.Id == hold.Id, Ct);
             var seats = await LoadSeatsAsync(db, loaded);
@@ -92,7 +90,7 @@ public sealed class MappingTests(PostgresFixture postgres)
             await db.SaveChangesAsync(Ct);
         }
 
-        await using var read = postgres.CreateDbContext();
+        await using var read = CreateDbContext();
         (await read.Holds.SingleAsync(h => h.Id == hold.Id, Ct)).Status.ShouldBe(HoldStatus.Released);
         (await read.Seats.Where(s => s.EventId == seeded.Event.Id).ToListAsync(Ct))
             .ShouldAllBe(static s => s.Status == SeatStatus.Available && s.HoldId == null && s.HeldUntil == null);
@@ -101,18 +99,18 @@ public sealed class MappingTests(PostgresFixture postgres)
     [Fact]
     public async Task Hold_whose_items_load_out_of_seat_order_still_moves_its_seats()
     {
-        var seeded = await SaveAsync(postgres);
+        var seeded = await SeedEventAsync();
         var hold = await PlaceHoldAsync(seeded, seeded.Customer, seatCount: 3);
 
         // EF Core orders an included collection by its parent only, so without an index scan the
         // items come back in heap order. A no-op update moves the lowest seat's item to the end.
-        await using (var db = postgres.CreateDbContext())
+        await using (var db = CreateDbContext())
         {
             await db.Database.ExecuteSqlAsync(
                 $"UPDATE hold_items SET price_minor = price_minor WHERE seat_id = {hold.Items[0].SeatId}", Ct);
         }
 
-        await using (var db = postgres.CreateDbContext())
+        await using (var db = CreateDbContext())
         {
             await db.Database.OpenConnectionAsync(Ct);
             await db.Database.ExecuteSqlRawAsync("SET enable_indexscan = off; SET enable_bitmapscan = off", Ct);
@@ -128,18 +126,18 @@ public sealed class MappingTests(PostgresFixture postgres)
             await db.SaveChangesAsync(Ct);
         }
 
-        await using var read = postgres.CreateDbContext();
+        await using var read = CreateDbContext();
         (await read.Holds.SingleAsync(h => h.Id == hold.Id, Ct)).Status.ShouldBe(HoldStatus.Released);
     }
 
     [Fact]
     public async Task Payment_started_on_a_loaded_booking_is_inserted_next_to_the_first()
     {
-        var seeded = await SaveAsync(postgres);
+        var seeded = await SeedEventAsync();
         var booking = await StartCheckoutAsync(seeded, seeded.Customer);
         var declinedAt = Now.AddMinutes(2);
 
-        await using (var db = postgres.CreateDbContext())
+        await using (var db = CreateDbContext())
         {
             var loaded = await db.Bookings.Include(static b => b.Payments).SingleAsync(b => b.Id == booking.Id, Ct);
             loaded.RecordDecline(loaded.Payments.Single(), "card_declined", declinedAt);
@@ -147,7 +145,7 @@ public sealed class MappingTests(PostgresFixture postgres)
             await db.SaveChangesAsync(Ct);
         }
 
-        await using var read = postgres.CreateDbContext();
+        await using var read = CreateDbContext();
         var reloaded = await read.Bookings.Include(static b => b.Payments).SingleAsync(b => b.Id == booking.Id, Ct);
         reloaded.ShouldSatisfyAllConditions(
             () => reloaded.HoldId.ShouldBe(booking.HoldId),
@@ -167,14 +165,14 @@ public sealed class MappingTests(PostgresFixture postgres)
     [Fact]
     public async Task Seat_version_follows_xmin_across_an_update()
     {
-        var seeded = await SaveAsync(postgres, seatCount: 1);
-        await using var db = postgres.CreateDbContext();
+        var seeded = await SeedEventAsync(seatCount: 1);
+        await using var db = CreateDbContext();
         var seat = await db.Seats.SingleAsync(s => s.Id == seeded.Seats[0].Id, Ct);
         var before = seat.Version;
 
         await PlaceHoldAsync(db, seeded, seeded.Customer, [seat]);
 
-        await using var read = postgres.CreateDbContext();
+        await using var read = CreateDbContext();
         var after = (await read.Seats.SingleAsync(s => s.Id == seat.Id, Ct)).Version;
         after.ShouldNotBe(before);
         seat.Version.ShouldBe(after, "SaveChanges reads the new xmin back into the tracked seat");
@@ -183,17 +181,17 @@ public sealed class MappingTests(PostgresFixture postgres)
     [Fact]
     public async Task Hold_on_a_seat_changed_since_it_was_read_fails_and_writes_nothing()
     {
-        var seeded = await SaveAsync(postgres, seatCount: 1);
+        var seeded = await SeedEventAsync(seatCount: 1);
         var bob = NewCustomer();
-        await using (var db = postgres.CreateDbContext())
+        await using (var db = CreateDbContext())
         {
             db.Users.Add(bob);
             await db.SaveChangesAsync(Ct);
         }
 
         // Alice and Bob both read the free seat at the same version.
-        await using var alice = postgres.CreateDbContext();
-        await using var bobs = postgres.CreateDbContext();
+        await using var alice = CreateDbContext();
+        await using var bobs = CreateDbContext();
         var aliceSeats = await LoadSeatsAsync(alice, seeded.Event.Id);
         var bobSeats = await LoadSeatsAsync(bobs, seeded.Event.Id);
 
@@ -201,13 +199,13 @@ public sealed class MappingTests(PostgresFixture postgres)
         var lost = PlaceHoldAsync(bobs, seeded, bob, bobSeats);
 
         await Should.ThrowAsync<DbUpdateConcurrencyException>(lost);
-        await using var read = postgres.CreateDbContext();
+        await using var read = CreateDbContext();
         (await read.Holds.AnyAsync(h => h.UserId == bob.Id, Ct)).ShouldBeFalse("the losing hold row is rolled back");
     }
 
     private async Task<Hold> PlaceHoldAsync(Seeded seeded, User user, int seatCount)
     {
-        await using var db = postgres.CreateDbContext();
+        await using var db = CreateDbContext();
         var seats = (await LoadSeatsAsync(db, seeded.Event.Id)).Take(seatCount).ToList();
         return await PlaceHoldAsync(db, seeded, user, seats);
     }
@@ -217,7 +215,7 @@ public sealed class MappingTests(PostgresFixture postgres)
         var hold = await PlaceHoldAsync(seeded, user, seatCount: 1);
         var checkoutAt = Now.AddMinutes(1);
 
-        await using var db = postgres.CreateDbContext();
+        await using var db = CreateDbContext();
         var loaded = await db.Holds.SingleAsync(h => h.Id == hold.Id, Ct);
         loaded.BeginCheckout(await LoadSeatsAsync(db, loaded), Policy, checkoutAt).Value();
         var booking = Booking.Create(loaded, checkoutAt);

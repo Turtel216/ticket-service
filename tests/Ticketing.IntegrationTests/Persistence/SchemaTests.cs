@@ -13,14 +13,12 @@ namespace Ticketing.IntegrationTests.Persistence;
 /// The database enforces every invariant it can, so a bug in C# fails
 /// loudly instead of corrupting data. Each case writes a row the domain would never write.
 /// </summary>
-public sealed class SchemaTests(PostgresFixture postgres)
+public sealed class SchemaTests(PostgresFixture postgres) : IntegrationTest(postgres)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     [Fact]
     public async Task Migrations_cover_the_whole_model()
     {
-        await using var db = postgres.CreateDbContext();
+        await using var db = CreateDbContext();
 
         db.Database.HasPendingModelChanges().ShouldBeFalse();
     }
@@ -59,7 +57,7 @@ public sealed class SchemaTests(PostgresFixture postgres)
     public async Task Check_constraint_rejects_a_row_the_domain_would_never_write(string sql, string constraint)
     {
         var rows = await SaveOneOfEachAsync();
-        await using var db = postgres.CreateDbContext();
+        await using var db = CreateDbContext();
 
         var violation = await ViolationOf(db.Database.ExecuteSqlRawAsync(sql, rows, Ct));
 
@@ -70,18 +68,18 @@ public sealed class SchemaTests(PostgresFixture postgres)
     [Fact]
     public async Task Seat_label_is_unique_within_an_event_only()
     {
-        var first = await SaveAsync(postgres, seatCount: 1);
-        var second = await SaveAsync(postgres, seatCount: 0);
+        var first = await SeedEventAsync(seatCount: 1);
+        var second = await SeedEventAsync(seatCount: 0);
         var label = first.Seats[0].Label;
         var price = first.Seats[0].Price;
 
-        await using (var db = postgres.CreateDbContext())
+        await using (var db = CreateDbContext())
         {
             db.Seats.Add(Seat.Create(second.Event.Id, label, price, Now));
             await db.SaveChangesAsync(Ct);
         }
 
-        await using var duplicate = postgres.CreateDbContext();
+        await using var duplicate = CreateDbContext();
         duplicate.Seats.Add(Seat.Create(first.Event.Id, label, price, Now));
 
         await ShouldViolateUniqueAsync(duplicate.SaveChangesAsync(Ct), "ux_seats_event_label");
@@ -91,13 +89,13 @@ public sealed class SchemaTests(PostgresFixture postgres)
     public async Task Email_is_unique()
     {
         var existing = NewCustomer();
-        await using (var db = postgres.CreateDbContext())
+        await using (var db = CreateDbContext())
         {
             db.Users.Add(existing);
             await db.SaveChangesAsync(Ct);
         }
 
-        await using var duplicate = postgres.CreateDbContext();
+        await using var duplicate = CreateDbContext();
         duplicate.Users.Add(User.Register(existing.Email, "other-hash", UserRole.Customer, Now));
 
         await ShouldViolateUniqueAsync(duplicate.SaveChangesAsync(Ct), UniqueIndexes.UsersEmail);
@@ -106,12 +104,12 @@ public sealed class SchemaTests(PostgresFixture postgres)
     [Fact]
     public async Task User_has_one_open_hold_per_event_but_may_hold_again_after_releasing()
     {
-        var seeded = await SaveAsync(postgres);
+        var seeded = await SeedEventAsync();
         var first = await PlaceHoldAsync(seeded, seatIndex: 0);
 
         await ShouldViolateUniqueAsync(PlaceHoldAsync(seeded, seatIndex: 1), "ux_holds_user_event_open");
 
-        await using (var db = postgres.CreateDbContext())
+        await using (var db = CreateDbContext())
         {
             var hold = await db.Holds.SingleAsync(h => h.Id == first.Id, Ct);
             var seats = await db.Seats.Where(s => s.HoldId == first.Id).ToListAsync(Ct);
@@ -125,9 +123,9 @@ public sealed class SchemaTests(PostgresFixture postgres)
     [Fact]
     public async Task Hold_has_one_booking()
     {
-        var booking = await StartCheckoutAsync(await SaveAsync(postgres));
+        var booking = await StartCheckoutAsync(await SeedEventAsync());
 
-        await using var db = postgres.CreateDbContext();
+        await using var db = CreateDbContext();
         var hold = await db.Holds.SingleAsync(h => h.Id == booking.HoldId, Ct);
         db.Bookings.Add(Booking.Create(hold, Now.AddMinutes(1)));
 
@@ -137,11 +135,11 @@ public sealed class SchemaTests(PostgresFixture postgres)
     [Fact]
     public async Task Booking_has_one_open_payment_even_when_two_checkouts_race()
     {
-        var booking = await StartCheckoutAsync(await SaveAsync(postgres), withPayment: false);
+        var booking = await StartCheckoutAsync(await SeedEventAsync(), withPayment: false);
 
         // Both read the booking with no open attempt, so the domain lets each start one.
-        await using var first = postgres.CreateDbContext();
-        await using var second = postgres.CreateDbContext();
+        await using var first = CreateDbContext();
+        await using var second = CreateDbContext();
         var firstCopy = await first.Bookings.Include(static b => b.Payments).SingleAsync(b => b.Id == booking.Id, Ct);
         var secondCopy = await second.Bookings.Include(static b => b.Payments).SingleAsync(b => b.Id == booking.Id, Ct);
         firstCopy.StartPayment(Now.AddMinutes(1));
@@ -154,9 +152,9 @@ public sealed class SchemaTests(PostgresFixture postgres)
     [Fact]
     public async Task Resolved_payments_do_not_count_as_open()
     {
-        var booking = await StartCheckoutAsync(await SaveAsync(postgres));
+        var booking = await StartCheckoutAsync(await SeedEventAsync());
 
-        await using (var db = postgres.CreateDbContext())
+        await using (var db = CreateDbContext())
         {
             var loaded = await db.Bookings.Include(static b => b.Payments).SingleAsync(b => b.Id == booking.Id, Ct);
             loaded.RecordDecline(loaded.Payments.Single(), "card_declined", Now.AddMinutes(2));
@@ -164,14 +162,14 @@ public sealed class SchemaTests(PostgresFixture postgres)
             await db.SaveChangesAsync(Ct);
         }
 
-        await using var read = postgres.CreateDbContext();
+        await using var read = CreateDbContext();
         (await read.Payments.CountAsync(p => p.BookingId == booking.Id, Ct)).ShouldBe(2);
     }
 
     /// <summary>The IDs the check-constraint cases refer to, in the order of their placeholders.</summary>
     private async Task<object[]> SaveOneOfEachAsync()
     {
-        var seeded = await SaveAsync(postgres);
+        var seeded = await SeedEventAsync();
         var hold = await PlaceHoldAsync(seeded, seatIndex: 0);
         var booking = await StartCheckoutAsync(seeded, seatIndex: 2);
         return
@@ -183,7 +181,7 @@ public sealed class SchemaTests(PostgresFixture postgres)
 
     private async Task<Hold> PlaceHoldAsync(Seeded seeded, int seatIndex, User? user = null)
     {
-        await using var db = postgres.CreateDbContext();
+        await using var db = CreateDbContext();
         var @event = await db.Events.SingleAsync(e => e.Id == seeded.Event.Id, Ct);
         var seat = await db.Seats.SingleAsync(s => s.Id == seeded.Seats[seatIndex].Id, Ct);
         var hold = Hold.Create((user ?? seeded.Customer).Id, @event, [seat], Policy, Now).Value();
@@ -196,7 +194,7 @@ public sealed class SchemaTests(PostgresFixture postgres)
     private async Task<Booking> StartCheckoutAsync(Seeded seeded, int seatIndex = 0, bool withPayment = true)
     {
         var buyer = NewCustomer();
-        await using (var db = postgres.CreateDbContext())
+        await using (var db = CreateDbContext())
         {
             db.Users.Add(buyer);
             await db.SaveChangesAsync(Ct);
@@ -205,7 +203,7 @@ public sealed class SchemaTests(PostgresFixture postgres)
         var hold = await PlaceHoldAsync(seeded, seatIndex, buyer);
         var checkoutAt = Now.AddMinutes(1);
 
-        await using var checkout = postgres.CreateDbContext();
+        await using var checkout = CreateDbContext();
         var loaded = await checkout.Holds.SingleAsync(h => h.Id == hold.Id, Ct);
         var seats = await checkout.Seats.Where(s => s.HoldId == hold.Id).ToListAsync(Ct);
         loaded.BeginCheckout(seats, Policy, checkoutAt).Value();
@@ -220,6 +218,7 @@ public sealed class SchemaTests(PostgresFixture postgres)
         return booking;
     }
 
+    /// <summary>SaveChanges reports a unique violation as the Application exception, named after its index.</summary>
     private static async Task ShouldViolateUniqueAsync(Task write, string index) =>
         (await Should.ThrowAsync<UniqueConstraintException>(write)).Constraint.ShouldBe(index);
 
