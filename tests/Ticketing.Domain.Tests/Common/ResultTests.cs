@@ -59,6 +59,17 @@ public sealed class ResultTests
             .ShouldBe(Result.Failure<string>(_error));
 
     [Fact]
+    public async Task BindAsync_awaits_the_next_step_of_a_success() =>
+        (await Result.Success(2).BindAsync(static v => Task.FromResult(Result.Success($"#{v}"))))
+            .ShouldBe(Result.Success("#2"));
+
+    [Fact]
+    public async Task BindAsync_passes_a_failure_through_without_running_the_next_step() =>
+        (await Result.Failure<int>(_error)
+            .BindAsync<int, string>(static _ => throw new InvalidOperationException("must not run")))
+            .ShouldBe(Result.Failure<string>(_error));
+
+    [Fact]
     public void Traverse_collects_every_value_in_order() =>
         Enumerable.Range(1, 3).Traverse(static v => Result.Success(v * 10)).ShouldBeSuccess().ShouldBe([10, 20, 30]);
 

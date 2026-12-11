@@ -20,7 +20,6 @@ public abstract record Result<T>
     public sealed record Success(T Value) : Result<T>;
 
     public sealed record Failure(DomainError Error) : Result<T>;
-
     public bool IsSuccess => this is Success;
 
     public static implicit operator Result<T>(T value) => new Success(value);
@@ -49,6 +48,13 @@ public static class Result
     public static Result<T> Success<T>(T value) => new Result<T>.Success(value);
 
     public static Result<T> Failure<T>(DomainError error) => new Result<T>.Failure(error);
+
+    /// <summary>
+    /// <see cref="Result{T}.Bind{TOut}"/> into an asynchronous step, such as one that reads or writes the
+    /// database, a failure passes through without running it.
+    /// </summary>
+    public static Task<Result<TOut>> BindAsync<T, TOut>(this Result<T> result, Func<T, Task<Result<TOut>>> bind) =>
+        result.Match(bind, static error => Task.FromResult(Failure<TOut>(error)));
 
     /// <summary>
     /// Applies <paramref name="f"/> to each item in order and collects the values, or returns the

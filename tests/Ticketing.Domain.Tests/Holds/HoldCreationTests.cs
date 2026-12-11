@@ -73,6 +73,29 @@ public sealed class HoldCreationTests
     }
 
     [Fact]
+    public void Seat_selection_comes_back_in_ascending_id_order()
+    {
+        Guid[] seatIds = [.. Enumerable.Range(0, 3).Select(static _ => Guid.CreateVersion7(Now))];
+
+        Hold.SelectSeats([.. seatIds.Reverse()], Policy).ShouldBeSuccess().ShouldBe(seatIds.Order());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(7)]
+    public void Seat_selection_of_no_seats_or_more_than_the_maximum_is_rejected(int seatCount) =>
+        Hold.SelectSeats([.. Enumerable.Range(0, seatCount).Select(static _ => Guid.CreateVersion7(Now))], Policy)
+            .ShouldBeFailure(ErrorCodes.ValidationFailed);
+
+    [Fact]
+    public void Seat_selection_listing_a_seat_twice_is_rejected()
+    {
+        var seatId = Guid.CreateVersion7(Now);
+
+        Hold.SelectSeats([seatId, seatId], Policy).ShouldBeFailure(ErrorCodes.ValidationFailed);
+    }
+
+    [Fact]
     public void Hold_on_a_seat_of_another_event_is_rejected()
     {
         var @event = OnSaleEvent();

@@ -70,6 +70,11 @@ public sealed class Hold
             ? error
             : Place(userId, @event.Id, seats, policy, now);
 
+    public static Result<IReadOnlyList<Guid>> SelectSeats(IReadOnlyCollection<Guid> seatIds, HoldPolicy policy) =>
+        CheckSelection(seatIds, policy) is { } error
+        ? error
+        : Result.Success<IReadOnlyList<Guid>>([.. seatIds.Order()]);
+
     /// <summary>An Active hold reads as Expired once <see cref="ExpiresAt"/> passes, swept or not.</summary>
     public HoldStatus StatusAt(DateTimeOffset now) =>
         Status == HoldStatus.Active && now >= ExpiresAt ? HoldStatus.Expired : Status;
@@ -216,11 +221,8 @@ public sealed class Hold
 
     private static DomainError? CheckCreate(
         Event @event, IReadOnlyCollection<Seat> seats, HoldPolicy policy, DateTimeOffset now) =>
-        seats.Count < 1 || seats.Count > policy.MaxSeats
-            ? DomainError.Validation($"A hold takes 1 to {policy.MaxSeats} seats, not {seats.Count}.")
-        : seats.DistinctBy(static seat => seat.Id).Count() != seats.Count
-            ? DomainError.Validation("A hold cannot list the same seat twice.")
-        : seats.Any(seat => seat.EventId != @event.Id)
+        CheckSelection([.. seats.Select(static seat => seat.Id)], policy)
+        ?? (seats.Any(seat => seat.EventId != @event.Id)
             ? DomainError.Validation($"Every seat of a hold must belong to event {@event.Id}.")
         : !@event.IsOnSaleAt(now)
             ? HoldErrors.EventNotOnSale(@event.Id)
@@ -228,7 +230,14 @@ public sealed class Hold
             ? DomainError.Validation("All seats of a hold must be priced in one currency.")
         : UnavailableSeatIds(seats, now) is { Count: > 0 } unavailable
             ? new SeatsUnavailableError(unavailable)
-        : null;
+        : null);
+
+    private static DomainError? CheckSelection(IReadOnlyCollection<Guid> seatIds, HoldPolicy policy) =>
+        seatIds.Count < 1 || seatIds.Count > policy.MaxSeats
+            ? DomainError.Validation($"A hold takes 1 to {policy.MaxSeats} seats, not {seatIds.Count}.")
+        : seatIds.Distinct().Count() != seatIds.Count
+            ? DomainError.Validation("A hold cannot list the same seat twice.")
+         : null;
 
     private static List<Guid> UnavailableSeatIds(IEnumerable<Seat> seats, DateTimeOffset now) =>
         [.. seats.Where(seat => !seat.IsAvailableAt(now)).Select(static seat => seat.Id).Order()];
