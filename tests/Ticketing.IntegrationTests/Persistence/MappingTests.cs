@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Ticketing.Application.Common;
 using Ticketing.Domain.Bookings;
 using Ticketing.Domain.Common;
 using Ticketing.Domain.Events;
@@ -198,7 +199,7 @@ public sealed class MappingTests(PostgresFixture postgres) : IntegrationTest(pos
         await PlaceHoldAsync(alice, seeded, seeded.Customer, aliceSeats);
         var lost = PlaceHoldAsync(bobs, seeded, bob, bobSeats);
 
-        await Should.ThrowAsync<DbUpdateConcurrencyException>(lost);
+        (await Should.ThrowAsync<ConcurrencyConflictException>(lost)).InnerException.ShouldBeOfType<DbUpdateConcurrencyException>();
         await using var read = CreateDbContext();
         (await read.Holds.AnyAsync(h => h.UserId == bob.Id, Ct)).ShouldBeFalse("the losing hold row is rolled back");
     }
