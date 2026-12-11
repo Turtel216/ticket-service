@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Ticketing.Application.Abstractions;
 using Ticketing.Infrastructure.Auth;
+using Ticketing.Infrastructure.Configuration;
 using Ticketing.Infrastructure.Persistence;
 using Ticketing.Infrastructure.Seeding;
 
@@ -28,6 +30,14 @@ public static class DependencyInjection
         services.AddScoped<IAppDbContext>(static services => services.GetRequiredService<AppDbContext>());
 
         services.TryAddSingleton(TimeProvider.System);
+
+        // Hold duration, payment window and limit, a bad value fails at startup
+        services.AddOptions<HoldOptions>()
+            .BindConfiguration(HoldOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddSingleton(static services => services.GetRequiredService<IOptions<HoldOptions>>().Value.ToPolicy());
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
 
