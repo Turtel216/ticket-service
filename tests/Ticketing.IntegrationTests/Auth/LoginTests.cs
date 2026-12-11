@@ -1,18 +1,13 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.Extensions.Time.Testing;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Ticketing.Infrastructure.Auth;
 using static Ticketing.IntegrationTests.Persistence.Seeded;
 
 namespace Ticketing.IntegrationTests.Auth;
 
-public sealed class LoginTests(PostgresFixture postgres) : IAsyncDisposable
+public sealed class LoginTests(PostgresFixture postgres) : IntegrationTest(postgres)
 {
-    private readonly ApiFactory _api = new(postgres.ConnectionString, new FakeTimeProvider(Now));
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     [Fact]
     public async Task The_right_password_returns_a_sixty_minute_token_for_the_user()
     {
@@ -52,17 +47,15 @@ public sealed class LoginTests(PostgresFixture postgres) : IAsyncDisposable
     {
         using var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
 
-        var response = await _api.CreateClient().PostAsync(new Uri("/api/v1/auth/login", UriKind.Relative), content, Ct);
+        var response = await CreateClient().PostAsync(new Uri("/api/v1/auth/login", UriKind.Relative), content, Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await response.JsonAsync()).GetProperty("code").GetString().ShouldBe("validation_failed");
     }
 
-    public ValueTask DisposeAsync() => _api.DisposeAsync();
-
     private async Task<(HttpClient Client, string Email, Guid UserId)> RegisteredAsync()
     {
-        var client = _api.CreateClient();
+        var client = CreateClient();
         var email = AuthApi.NewEmail();
         var registered = await client.RegisterAsync(email);
         return (client, email, (await registered.JsonAsync()).GetProperty("id").GetGuid());

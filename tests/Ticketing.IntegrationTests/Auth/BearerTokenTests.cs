@@ -5,30 +5,20 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Time.Testing;
 using Ticketing.Api.Auth;
 using Ticketing.Api.ErrorHandling;
 using Ticketing.Domain.Users;
 using Ticketing.Infrastructure.Auth;
-using static Ticketing.IntegrationTests.Persistence.Seeded;
 
 namespace Ticketing.IntegrationTests.Auth;
 
 /// <summary>The API accepts its own unexpired tokens, and the role policies sort callers.</summary>
-public sealed class BearerTokenTests : IAsyncDisposable
+public sealed class BearerTokenTests : IntegrationTest
 {
-    private readonly FakeTimeProvider _time = new(Now);
-    private readonly ApiFactory _host;
     private readonly WebApplicationFactory<Program> _api;
 
-    public BearerTokenTests(PostgresFixture postgres)
-    {
-        _host = new ApiFactory(postgres.ConnectionString, _time);
-        _api = _host.WithWebHostBuilder(static builder =>
+    public BearerTokenTests(PostgresFixture postgres) : base(postgres) => _api = Api.WithWebHostBuilder(static builder =>
             builder.ConfigureServices(static services => services.AddTransient<IStartupFilter, ProtectedEndpoints>()));
-    }
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task A_request_without_a_token_answers_401_unauthenticated()
@@ -60,7 +50,7 @@ public sealed class BearerTokenTests : IAsyncDisposable
     [InlineData(UserRole.Admin, ProtectedEndpoints.Customers, HttpStatusCode.Forbidden)]
     public async Task Each_policy_admits_only_its_role(UserRole role, string path, HttpStatusCode expected)
     {
-        var response = await GetAsync(path, Tokens.For(role, _time));
+        var response = await GetAsync(path, Tokens.For(role, Time));
 
         response.StatusCode.ShouldBe(expected);
     }
@@ -68,7 +58,7 @@ public sealed class BearerTokenTests : IAsyncDisposable
     [Fact]
     public async Task A_caller_without_the_role_gets_a_forbidden_problem() =>
         await ShouldBeProblemAsync(
-            await GetAsync(ProtectedEndpoints.Admins, Tokens.For(UserRole.Customer, _time)),
+            await GetAsync(ProtectedEndpoints.Admins, Tokens.For(UserRole.Customer, Time)),
             HttpStatusCode.Forbidden,
             "forbidden");
 
@@ -77,9 +67,9 @@ public sealed class BearerTokenTests : IAsyncDisposable
     [InlineData(60 * 60 + 30, HttpStatusCode.Unauthorized)]
     public async Task A_token_stops_working_when_it_expires_on_the_apis_clock(int secondsLater, HttpStatusCode expected)
     {
-        var token = Tokens.For(UserRole.Customer, _time);
+        var token = Tokens.For(UserRole.Customer, Time);
 
-        _time.Advance(TimeSpan.FromSeconds(secondsLater));
+        Time.Advance(TimeSpan.FromSeconds(secondsLater));
 
         (await GetAsync(ProtectedEndpoints.SignedIn, token)).StatusCode.ShouldBe(expected);
     }
@@ -87,19 +77,13 @@ public sealed class BearerTokenTests : IAsyncDisposable
     [Fact]
     public async Task A_token_signed_with_another_key_answers_401() =>
         await ShouldBeProblemAsync(
-            await GetAsync(ProtectedEndpoints.SignedIn, Tokens.For(UserRole.Admin, _time, signingKey: new string('k', 32))),
+            await GetAsync(ProtectedEndpoints.SignedIn, Tokens.For(UserRole.Admin, Time, signingKey: new string('k', 32))),
             HttpStatusCode.Unauthorized,
             "unauthenticated");
 
     [Fact]
     public async Task A_malformed_token_answers_401() =>
         (await GetAsync(ProtectedEndpoints.SignedIn, "not.a.token")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-
-    public async ValueTask DisposeAsync()
-    {
-        await _api.DisposeAsync();
-        await _host.DisposeAsync();
-    }
 
     private async Task<HttpResponseMessage> GetAsync(string path, string? token)
     {
