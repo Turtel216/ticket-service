@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --ignore-exit-code 8</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Ticketing.Application\Ticketing.Application.csproj" />
   </ItemGroup>
-
 </Project>

@@ -1,0 +1,123 @@
+# Format check, build, every test (Testcontainers included) and the Docker images, on each push to
+# main and each pull request..
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request supersedes its running build; runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build-test:
+    name: Format, build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      # global.json names the SDK and its roll-forward policy, so CI and developers resolve the same band.
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'dotnet-tools.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore tools
+        run: dotnet tool restore
+
+      - name: Restore packages
+        run: dotnet restore
+
+      - name: Check formatting
+        run: dotnet format --verify-no-changes --no-restore
+
+      - name: Build
+        run: dotnet build -c Release --no-restore
+
+      - name: Check the model has no unmigrated changes
+        run: dotnet ef migrations has-pending-model-changes --project src/Ticketing.Infrastructure -c Release --no-build
+
+      - name: Test
+        run: >-
+          dotnet test -c Release --no-build
+          --coverlet --coverlet-output-format cobertura --coverlet-include '[Ticketing.*]*'
+          --report-trx
+          --results-directory TestResults
+
+      # Writes the coverage table to the job summary; Domain is gated (DESIGN.md Section 13).
+      - name: Summarise coverage
+        if: ${{ !cancelled() }}
+        run: dotnet run .github/scripts/CoverageSummary.cs -- TestResults Ticketing.Domain=90
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: TestResults
+          if-no-files-found: error
+
+  docker:
+    name: Docker images
+    needs: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      # Images are pushed only for commits on main; pull requests just prove the images build.
+      PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Name the image
+        id: image
+        # Registry names must be lowercase; repository names need not be.
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v4
+        if: ${{ env.PUSH == 'true' }}
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Both targets share the build stage; the second build reuses it from the builder's cache.
+      - name: Build the API image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runtime
+          push: ${{ env.PUSH == 'true' }}
+          tags: ${{ steps.image.outputs.name }}:${{ github.sha }}
+          cache-from: type=gha,scope=runtime
+          cache-to: type=gha,mode=max,scope=runtime
+
+      - name: Build the migrator image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: migrator
+          push: ${{ env.PUSH == 'true' }}
+          tags: ${{ steps.image.outputs.name }}/migrator:${{ github.sha }}
+          cache-from: type=gha,scope=migrator
+          cache-to: type=gha,mode=max,scope=migrator
