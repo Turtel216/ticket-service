@@ -10,20 +10,17 @@ COPY src/Ticketing.Domain/Ticketing.Domain.csproj                 src/Ticketing.
 COPY src/Ticketing.Application/Ticketing.Application.csproj       src/Ticketing.Application/
 COPY src/Ticketing.Infrastructure/Ticketing.Infrastructure.csproj src/Ticketing.Infrastructure/
 COPY src/Ticketing.Api/Ticketing.Api.csproj                       src/Ticketing.Api/
-RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
-    dotnet tool restore \
+RUN dotnet tool restore \
  && dotnet restore src/Ticketing.Api/Ticketing.Api.csproj
 
 COPY src/ src/
 
 # Framework-dependent and architecture-neutral: runs on any aspnet base image.
-RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
-    dotnet publish src/Ticketing.Api/Ticketing.Api.csproj \
+RUN dotnet publish src/Ticketing.Api/Ticketing.Api.csproj \
         -c Release --no-restore -p:UseAppHost=false -o /out/api
 
 # Self-contained, so the migrator needs no .NET runtime and no SDK.
-RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
-    case "$TARGETARCH" in \
+RUN case "$TARGETARCH" in \
         amd64) rid=linux-x64 ;; \
         arm64) rid=linux-arm64 ;; \
         *) echo "Unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
