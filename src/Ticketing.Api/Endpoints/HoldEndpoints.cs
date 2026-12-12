@@ -1,0 +1,30 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Ticketing.Api.Auth;
+using Ticketing.Api.ErrorHandling;
+using Ticketing.Application.Holds;
+using Ticketing.Application.Holds.CreateHold;
+
+namespace Ticketing.Api.Endpoints;
+
+/// <summary>Holds: a Customer reserves seats for a limited time.</summary>
+internal static class HoldEndpoints
+{
+    public static IEndpointRouteBuilder MapHoldEndpoints(this IEndpointRouteBuilder api)
+    {
+        // An Admin is not a Customer and cannot hold seats.
+        api.MapPost("/events/{eventId:guid}/holds", CreateHoldAsync)
+            .WithTags("Holds")
+            .RequireAuthorization(AuthPolicies.Customer);
+
+        return api;
+    }
+
+    private static async Task<Results<Created<HoldDetails>, ProblemHttpResult>> CreateHoldAsync(
+        Guid eventId, CreateHoldRequest request, CreateHoldHandler handler, CancellationToken cancellationToken) =>
+        (await handler.Handle(new CreateHoldCommand(eventId, request.SeatIds), cancellationToken))
+            .ToHttpResult(static hold => TypedResults.Created((string?)null, hold));
+}
+
+/// <summary>The body of <c>POST /events/{eventId}/holds</c>: <c>{ "seatIds": [...] }</c>.</summary>
+public sealed record CreateHoldRequest([Required] IReadOnlyList<Guid> SeatIds);

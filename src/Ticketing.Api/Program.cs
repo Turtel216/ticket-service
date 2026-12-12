@@ -48,6 +48,7 @@ app.UseAuthorization();
 var api = app.MapGroup("/api/v1");
 api.MapAuthEndpoints();
 api.MapEventEndpoints();
+api.MapHoldEndpoints();
 
 app.Run();
 

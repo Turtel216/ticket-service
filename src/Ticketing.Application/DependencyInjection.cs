@@ -6,6 +6,7 @@ using Ticketing.Application.Events.CreateEvent;
 using Ticketing.Application.Events.GetEventDetails;
 using Ticketing.Application.Events.GetSeatMap;
 using Ticketing.Application.Events.ListEvents;
+using Ticketing.Application.Holds.CreateHold;
 
 namespace Ticketing.Application;
 
@@ -19,5 +20,6 @@ public static class DependencyInjection
         .AddScoped<CreateEventHandler>()
         .AddScoped<GetEventDetailsHandler>()
         .AddScoped<GetSeatMapHandler>()
-        .AddScoped<ListEventsHandler>();
+        .AddScoped<ListEventsHandler>()
+        .AddScoped<CreateHoldHandler>();
 }
