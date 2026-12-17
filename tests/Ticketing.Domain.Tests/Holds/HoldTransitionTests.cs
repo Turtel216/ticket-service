@@ -11,7 +11,6 @@ public sealed class HoldTransitionTests
 {
     private static readonly Guid _otherUserId = Guid.CreateVersion7(Now);
 
-    // Active → Released
 
     [Fact]
     public void Releasing_an_active_hold_frees_its_seats_at_once()
@@ -61,7 +60,6 @@ public sealed class HoldTransitionTests
         hold.Status.ShouldBe(HoldStatus.Active);
     }
 
-    // Active → Expired
 
     [Fact]
     public void Expiring_marks_the_hold_expired_and_leaves_the_seats_to_the_availability_rule()
@@ -82,7 +80,38 @@ public sealed class HoldTransitionTests
     public void Expiring_a_hold_in_checkout_is_refused() =>
         Confirming().Hold.Expire(ExpiresAt).ShouldBeFailure(ErrorCodes.HoldNotActive);
 
-    // Active → Confirming
+    [Fact]
+    public void A_lapsed_hold_expires_to_make_way_for_the_owners_next_hold()
+    {
+        var (_, seats, hold) = Active();
+
+        hold.MakeWayForNewHold(ExpiresAt).ShouldBeSuccess();
+
+        hold.Status.ShouldBe(HoldStatus.Expired);
+        seats.ShouldAllBe(seat => seat.HoldId == hold.Id, "the availability rule frees them; Expire leaves them alone");
+    }
+
+    [Fact]
+    public void A_hold_in_checkout_refuses_the_owners_next_hold_even_past_its_expiry()
+    {
+        var hold = Confirming(checkoutAt: ExpiresAt.AddSeconds(-1)).Hold;
+
+        hold.MakeWayForNewHold(ExpiresAt.AddSeconds(30)).ShouldBeFailure(ErrorCodes.OpenHoldExists);
+        hold.Status.ShouldBe(HoldStatus.Confirming);
+    }
+
+    [Theory]
+    [InlineData(HoldStatus.Confirmed)]
+    [InlineData(HoldStatus.Released)]
+    [InlineData(HoldStatus.Expired)]
+    public void A_closed_hold_is_not_in_the_way_of_the_owners_next_hold(HoldStatus closed)
+    {
+        var hold = InState(closed).Hold;
+
+        hold.MakeWayForNewHold(Now.AddMinutes(5)).ShouldBeSuccess();
+        hold.Status.ShouldBe(closed);
+    }
+
 
     [Fact]
     public void Checkout_moves_the_hold_to_confirming_and_holds_its_seats_until_the_payment_deadline()
@@ -130,7 +159,6 @@ public sealed class HoldTransitionTests
         hold.BeginCheckout(seats, Policy, Now.AddMinutes(2)).ShouldBeFailure(ErrorCodes.HoldNotActive);
     }
 
-    // Confirming → Confirmed
 
     [Fact]
     public void Successful_payment_confirms_the_hold_and_sells_its_seats()
@@ -166,7 +194,6 @@ public sealed class HoldTransitionTests
         seats[1].HoldId.ShouldBe(hold.Id);
     }
 
-    // Confirming → Active and Confirming → Expired (declined)
 
     [Fact]
     public void Decline_with_time_left_reopens_the_hold_until_its_original_expiry()
@@ -199,7 +226,6 @@ public sealed class HoldTransitionTests
         hold.DeclinePayment(seats, Now.AddMinutes(1)).ShouldBeFailure(ErrorCodes.HoldNotActive);
     }
 
-    // Confirming → Expired (reconciler)
 
     [Fact]
     public void Abandoned_checkout_expires_after_the_payment_deadline_and_releases_its_seats()

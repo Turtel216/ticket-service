@@ -75,6 +75,13 @@ public sealed class Hold
         ? error
         : Result.Success<IReadOnlyList<Guid>>([.. seatIds.Order()]);
 
+    public Result<Unit> MakeWayForNewHold(DateTimeOffset now) => (Status, StatusAt(now)) switch
+    {
+        (HoldStatus.Active, HoldStatus.Expired) => Expire(now),
+        (HoldStatus.Active or HoldStatus.Confirming, _) => HoldErrors.OpenHoldExists(EventId),
+        _ => Unit.Value,
+    };
+
     /// <summary>An Active hold reads as Expired once <see cref="ExpiresAt"/> passes, swept or not.</summary>
     public HoldStatus StatusAt(DateTimeOffset now) =>
         Status == HoldStatus.Active && now >= ExpiresAt ? HoldStatus.Expired : Status;

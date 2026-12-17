@@ -34,7 +34,7 @@ internal static class ProblemDetailsMapper
         ApiErrorCodes.Forbidden => StatusCodes.Status403Forbidden,
         ApplicationErrorCodes.NotFound => StatusCodes.Status404NotFound,
         ErrorCodes.SeatsUnavailable or ErrorCodes.HoldNotActive or ErrorCodes.EventNotOnSale
-            or ApplicationErrorCodes.EmailTaken => StatusCodes.Status409Conflict,
+            or ErrorCodes.OpenHoldExists or ApplicationErrorCodes.EmailTaken => StatusCodes.Status409Conflict,
         ApiErrorCodes.RateLimited => StatusCodes.Status429TooManyRequests,
         _ => throw new UnreachableException($"Error code '{code}' has no HTTP status in {nameof(ProblemDetailsMapper)}."),
     };
