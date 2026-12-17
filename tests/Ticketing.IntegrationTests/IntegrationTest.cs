@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Ticketing.Application.Abstractions;
@@ -79,6 +80,20 @@ public abstract class IntegrationTest : IAsyncLifetime
 
     // Reset before rather than after, so a failed test leaves its rows behind to look at.
     public async ValueTask InitializeAsync() => await Postgres.ResetAsync(Ct);
+
+    /// <summary>
+    /// A client of a host variant whose first SaveChanges waits for <paramref name="rival"/> to commit: after the
+    /// request has read its rows, before it writes them back. Lets a test lose a race every run (<see cref="BeforeSaveInterceptor"/>).
+    /// </summary>
+    protected HttpClient ClientInterruptedBy(TestUser user, Func<CancellationToken, Task> rival)
+    {
+        var interceptor = new BeforeSaveInterceptor(rival);
+        var client = Api.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(interceptor))))
+            .CreateClient();
+        client.DefaultRequestHeaders.Authorization = user.Authorization;
+        return client;
+    }
 
     /// <summary>
     /// Fails the test if the database breaks an invariant on the test's clock. Runs

@@ -1,10 +1,7 @@
 using System.Net;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Ticketing.Domain.Events;
 using Ticketing.Domain.Holds;
-using Ticketing.Infrastructure.Persistence;
 using Ticketing.IntegrationTests.Auth;
 using Ticketing.IntegrationTests.Events;
 using Ticketing.IntegrationTests.Persistence;
@@ -54,17 +51,6 @@ public sealed class LostRaceTests(PostgresFixture postgres) : IntegrationTest(po
         await using var db = CreateDbContext();
         (await db.Seats.Where(s => s.EventId == seeded.Event.Id).ToListAsync(Ct))
             .ShouldAllBe(static s => s.Status == SeatStatus.Available);
-    }
-
-    /// <summary>A client of a host whose first SaveChanges waits for <paramref name="rival"/> to commit.</summary>
-    private HttpClient ClientInterruptedBy(TestUser user, Func<CancellationToken, Task> rival)
-    {
-        var interceptor = new BeforeSaveInterceptor(rival);
-        var client = Api.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-                services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(interceptor))))
-            .CreateClient();
-        client.DefaultRequestHeaders.Authorization = user.Authorization;
-        return client;
     }
 
     /// <summary>Someone else holds the seat and lets it go again: it is free, at a new version.</summary>
