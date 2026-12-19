@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Ticketing.Domain.Events;
+using Ticketing.Application.Common;
 using Ticketing.Domain.Holds;
 using Ticketing.Domain.Users;
 
@@ -8,11 +9,6 @@ namespace Ticketing.Infrastructure.Persistence.Configurations;
 
 internal sealed class HoldConfiguration : IEntityTypeConfiguration<Hold>
 {
-    /// <summary>
-    /// Named because the create-hold handler recognises its unique violation as <c>open_hold_exists</c>.
-    /// </summary>
-    public const string OpenHoldPerUserAndEventIndex = "ux_holds_user_event_open";
-
     private static readonly string _isOpen = Sql.In("status", HoldStatus.Active, HoldStatus.Confirming);
 
     public void Configure(EntityTypeBuilder<Hold> builder)
@@ -53,7 +49,7 @@ internal sealed class HoldConfiguration : IEntityTypeConfiguration<Hold>
 
         // F5 in the database: at most one open hold per user and event, even under parallel requests.
         builder.HasIndex(static h => new { h.UserId, h.EventId })
-            .HasDatabaseName(OpenHoldPerUserAndEventIndex)
+            .HasDatabaseName(UniqueIndexes.HoldsUserEventOpen)
             .IsUnique()
             .HasFilter(_isOpen);
 

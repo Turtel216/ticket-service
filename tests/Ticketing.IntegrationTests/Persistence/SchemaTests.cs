@@ -107,7 +107,7 @@ public sealed class SchemaTests(PostgresFixture postgres) : IntegrationTest(post
         var seeded = await SeedEventAsync();
         var first = await PlaceHoldAsync(seeded, seatIndex: 0);
 
-        await ShouldViolateUniqueAsync(PlaceHoldAsync(seeded, seatIndex: 1), "ux_holds_user_event_open");
+        await ShouldViolateUniqueAsync(PlaceHoldAsync(seeded, seatIndex: 1), UniqueIndexes.HoldsUserEventOpen);
 
         await using (var db = CreateDbContext())
         {

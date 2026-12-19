@@ -39,10 +39,18 @@ public sealed class CreateHoldHandler(IAppDbContext db, ICurrentUser caller, Hol
             .ToListAsync(cancellationToken);
 
         // A seat of another event looks the same as one that does not exist.
-        return seats.Count != seatIds.Count
-            ? ApplicationErrors.NotFound
-            : await Hold.Create(caller.Id, @event, seats, policy, now)
-                .BindAsync(hold => SaveAsync(hold, seats, now, cancellationToken));
+        if (seats.Count != seatIds.Count)
+        {
+            return ApplicationErrors.NotFound;
+        }
+
+        // Tracked too: a lapsed hold of the caller's own blocks the unique index on open holds until it is
+        // marked Expired, so it expires in the same write as the new hold (DESIGN.md Section 6).
+        var openHold = await OpenHoldsOfCaller(eventId).SingleOrDefaultAsync(cancellationToken);
+
+        return await (openHold?.MakeWayForNewHold(now) ?? Result.Ok())
+            .Bind(_ => Hold.Create(caller.Id, @event, seats, policy, now))
+            .BindAsync(hold => SaveAsync(hold, seats, now, cancellationToken));
     }
 
     private async Task<Result<HoldDetails>> SaveAsync(
@@ -57,19 +65,49 @@ public sealed class CreateHoldHandler(IAppDbContext db, ICurrentUser caller, Hol
         {
             await db.SaveChangesAsync(cancellationToken);
         }
+        catch (UniqueConstraintException e) when (e.Constraint == UniqueIndexes.HoldsUserEventOpen)
+        {
+            // A parallel request of the same caller opened a hold for the event first.
+            return HoldErrors.OpenHoldExists(hold.EventId);
+        }
+
         catch (ConcurrencyConflictException)
         {
             // Another request got there first. Retrying cannot win the seat back.
-            return await LostSeatsAsync(versionsRead, now, cancellationToken);
+            if (await ConflictErrorAsync(hold.EventId, versionsRead, now, cancellationToken) is { } error)
+            {
+                return error;
+            }
+
+            throw;
         }
         return HoldDetails.From(hold, seats, now);
     }
 
     /// <summary>
+    /// Why the write was rolled back, read after the fact: a parallel request of the caller's opened a hold for
+    /// the event, or other requests took or changed seats. Null when neither explains it.
+    /// </summary>
+    private async Task<DomainError?> ConflictErrorAsync(
+        Guid eventId, IReadOnlyDictionary<Guid, uint> versionsRead, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        // Untracked: the context still holds this request's own unsaved changes to these rows.
+        var openHold = await OpenHoldsOfCaller(eventId).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        if (openHold?.StatusAt(now) is HoldStatus.Active or HoldStatus.Confirming)
+        {
+            return HoldErrors.OpenHoldExists(eventId);
+        }
+
+        var lost = await LostSeatsAsync(versionsRead, now, cancellationToken);
+        return lost is [] ? null : new SeatsUnavailableError(lost);
+    }
+
+
+    /// <summary>
     /// The seats another request now holds or has sold. If none is (the seats changed but are free again, as
     /// when a lapsed hold was swept), the seats that changed, so the client still learns which ones moved.
     /// </summary>
-    private async Task<SeatsUnavailableError> LostSeatsAsync(
+    private async Task<IReadOnlyList<Guid>> LostSeatsAsync(
         IReadOnlyDictionary<Guid, uint> versionsRead, DateTimeOffset now, CancellationToken cancellationToken)
     {
         List<Guid> seatIds = [.. versionsRead.Keys];
@@ -81,8 +119,13 @@ public sealed class CreateHoldHandler(IAppDbContext db, ICurrentUser caller, Hol
             .ToListAsync(cancellationToken);
 
         List<Guid> taken = [.. current.Where(seat => !seat.IsAvailableAt(now)).Select(static seat => seat.Id)];
-        return new SeatsUnavailableError(taken is not []
+        return taken is not []
             ? taken
-            : [.. current.Where(seat => seat.Version != versionsRead[seat.Id]).Select(static seat => seat.Id)]);
+            : [.. current.Where(seat => seat.Version != versionsRead[seat.Id]).Select(static seat => seat.Id)];
     }
+
+    /// <summary>The caller's Active or Confirming hold for the event; the database allows at most one.</summary>
+    private IQueryable<Hold> OpenHoldsOfCaller(Guid eventId) =>
+        db.Holds.Where(h => h.UserId == caller.Id && h.EventId == eventId).Where(Hold.Open);
+
 }

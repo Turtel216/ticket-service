@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Ticketing.Domain.Common;
 using Ticketing.Domain.Events;
 
@@ -37,6 +38,13 @@ public sealed class Hold
     public Guid UserId { get; }
 
     public Guid EventId { get; }
+
+    /// <summary>
+    /// The holds a user may have only one of per event.
+    /// </summary>
+    public static Expression<Func<Hold, bool>> Open { get; } =
+        static hold => hold.Status == HoldStatus.Active || hold.Status == HoldStatus.Confirming;
+
 
     /// <summary>The stored status. Use <see cref="StatusAt"/> for what a reader should see.</summary>
     public HoldStatus Status { get; private set; }
