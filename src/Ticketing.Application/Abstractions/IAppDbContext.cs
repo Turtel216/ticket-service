@@ -26,4 +26,11 @@ public interface IAppDbContext
 
     /// <summary>Writes every tracked change in one transaction.</summary>
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Forgets every tracked entity and its unsaved changes, as after a write that was rolled back, so the
+    /// next read starts from what the database holds.
+    /// </summary>
+    void DiscardChanges();
+
 }

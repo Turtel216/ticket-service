@@ -18,12 +18,12 @@ public sealed class CreateHoldHandler(IAppDbContext db, ICurrentUser caller, Hol
     {
         var now = time.GetUtcNow();
         return await Hold.SelectSeats(command.SeatIds, policy)
-            .BindAsync(seatIds => PlaceAsync(command.EventId, seatIds, now, cancellationToken));
+            .BindAsync(seatIds => PlaceAsync(command.EventId, seatIds, now, mayRunAgain: true, cancellationToken));
     }
 
     // seatIds are distinct and in ascending order (Hold.SelectSeats).
     private async Task<Result<HoldDetails>> PlaceAsync(
-        Guid eventId, IReadOnlyList<Guid> seatIds, DateTimeOffset now, CancellationToken cancellationToken)
+            Guid eventId, IReadOnlyList<Guid> seatIds, DateTimeOffset now, bool mayRunAgain, CancellationToken cancellationToken)
     {
         var @event = await db.Events.AsNoTracking().SingleOrDefaultAsync(e => e.Id == eventId, cancellationToken);
         if (@event is null)
@@ -50,11 +50,11 @@ public sealed class CreateHoldHandler(IAppDbContext db, ICurrentUser caller, Hol
 
         return await (openHold?.MakeWayForNewHold(now) ?? Result.Ok())
             .Bind(_ => Hold.Create(caller.Id, @event, seats, policy, now))
-            .BindAsync(hold => SaveAsync(hold, seats, now, cancellationToken));
+            .BindAsync(hold => SaveAsync(hold, seats, now, mayRunAgain, cancellationToken));
     }
 
     private async Task<Result<HoldDetails>> SaveAsync(
-        Hold hold, IReadOnlyList<Seat> seats, DateTimeOffset now, CancellationToken cancellationToken)
+            Hold hold, IReadOnlyList<Seat> seats, DateTimeOffset now, bool mayRunAgain, CancellationToken cancellationToken)
     {
         var versionsRead = seats.ToDictionary(static seat => seat.Id, static seat => seat.Version);
         db.Holds.Add(hold);
@@ -79,14 +79,22 @@ public sealed class CreateHoldHandler(IAppDbContext db, ICurrentUser caller, Hol
                 return error;
             }
 
-            throw;
+            if (!mayRunAgain)
+            {
+                throw;
+            }
+
+            db.DiscardChanges();
+            return await PlaceAsync(
+                hold.EventId, [.. seats.Select(static seat => seat.Id)], now, mayRunAgain: false, cancellationToken);
         }
         return HoldDetails.From(hold, seats, now);
     }
 
     /// <summary>
     /// Why the write was rolled back, read after the fact: a parallel request of the caller's opened a hold for
-    /// the event, or other requests took or changed seats. Null when neither explains it.
+    /// the event, or other requests took or changed seats. Null when neither explains it: then only the
+    /// caller's lapsed hold changed.
     /// </summary>
     private async Task<DomainError?> ConflictErrorAsync(
         Guid eventId, IReadOnlyDictionary<Guid, uint> versionsRead, DateTimeOffset now, CancellationToken cancellationToken)

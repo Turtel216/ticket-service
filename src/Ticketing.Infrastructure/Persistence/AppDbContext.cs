@@ -52,6 +52,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             throw new UniqueConstraintException(constraint, e);
         }
     }
+
+    public void DiscardChanges() => ChangeTracker.Clear();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
         // Enums as text, readable in psql and Seq.
         configurationBuilder.Properties<Enum>().HaveConversion<string>();

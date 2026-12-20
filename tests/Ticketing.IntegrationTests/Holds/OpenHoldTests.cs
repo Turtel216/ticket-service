@@ -181,6 +181,24 @@ public sealed class OpenHoldTests(PostgresFixture postgres) : IntegrationTest(po
         (await db.Seats.SingleAsync(s => s.Id == seeded.Seats[1].Id, Ct)).Status.ShouldBe(SeatStatus.Available);
     }
 
+    [Fact]
+    public async Task A_lapsed_hold_swept_while_the_request_thinks_does_not_fail_the_request()
+    {
+        var seeded = await SeedEventAsync(seatCount: 2);
+        var customer = await CreateUserAsync();
+        var stale = await HoldAsAsync(customer.Id, seeded.Event.Id, [seeded.Seats[0].Id], Ct);
+        Time.SetUtcNow(Now + Policy.Duration);
+        var client = ClientInterruptedBy(customer, ct => SweepAsync(stale, ct));
+
+        var response = await client.CreateHoldAsync(seeded.Event.Id, seeded.Seats[1].Id);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, "the sweep did what the request was about to do; it runs once more");
+        var holdId = (await response.JsonAsync()).GetProperty("holdId").GetGuid();
+        await using var db = CreateDbContext();
+        (await db.Holds.SingleAsync(h => h.Id == stale, Ct)).Status.ShouldBe(HoldStatus.Expired);
+        (await db.Seats.SingleAsync(s => s.Id == seeded.Seats[1].Id, Ct)).HoldId.ShouldBe(holdId);
+    }
+
     private static async Task ShouldBeOpenHoldExistsAsync(HttpResponseMessage response)
     {
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
@@ -205,6 +223,16 @@ public sealed class OpenHoldTests(PostgresFixture postgres) : IntegrationTest(po
         await db.SaveChangesAsync(cancellationToken);
         return hold.Id;
     }
+
+    /// <summary>Marks a lapsed hold Expired on the test's clock, as the sweeper does.</summary>
+    private async Task SweepAsync(Guid holdId, CancellationToken cancellationToken)
+    {
+        await using var db = CreateDbContext();
+        var hold = await db.Holds.SingleAsync(h => h.Id == holdId, cancellationToken);
+        hold.Expire(Time.GetUtcNow()).Value();
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
 
     private async Task BeginCheckoutAsync(Guid holdId, DateTimeOffset at)
     {
