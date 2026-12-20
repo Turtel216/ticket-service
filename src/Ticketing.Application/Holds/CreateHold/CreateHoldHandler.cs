@@ -120,8 +120,8 @@ public sealed class CreateHoldHandler(IAppDbContext db, ICurrentUser caller, Hol
 
         List<Guid> taken = [.. current.Where(seat => !seat.IsAvailableAt(now)).Select(static seat => seat.Id)];
         return taken is not []
-            ? taken
-            : [.. current.Where(seat => seat.Version != versionsRead[seat.Id]).Select(static seat => seat.Id)];
+           ? taken
+           : [.. current.Where(seat => seat.Version != versionsRead[seat.Id]).Select(static seat => seat.Id)];
     }
 
     /// <summary>The caller's Active or Confirming hold for the event; the database allows at most one.</summary>

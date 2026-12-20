@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Ticketing.Domain.Events;
 using Ticketing.Application.Common;
+using Ticketing.Domain.Events;
 using Ticketing.Domain.Holds;
 using Ticketing.Domain.Users;
 
