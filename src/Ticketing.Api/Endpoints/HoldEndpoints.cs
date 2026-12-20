@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Ticketing.Api.Auth;
 using Ticketing.Api.ErrorHandling;
+using Ticketing.Api.RateLimiting;
 using Ticketing.Application.Holds;
 using Ticketing.Application.Holds.CreateHold;
 
@@ -15,7 +16,8 @@ internal static class HoldEndpoints
         // An Admin is not a Customer and cannot hold seats.
         api.MapPost("/events/{eventId:guid}/holds", CreateHoldAsync)
             .WithTags("Holds")
-            .RequireAuthorization(AuthPolicies.Customer);
+            .RequireAuthorization(AuthPolicies.Customer)
+            .RequireRateLimiting(RateLimitPolicies.HoldsPerUser);
 
         return api;
     }

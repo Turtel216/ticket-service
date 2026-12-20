@@ -3,6 +3,7 @@ using Serilog;
 using Ticketing.Api.Auth;
 using Ticketing.Api.Endpoints;
 using Ticketing.Api.ErrorHandling;
+using Ticketing.Api.RateLimiting;
 using Ticketing.Application;
 using Ticketing.Infrastructure;
 using Ticketing.Infrastructure.Auth;
@@ -27,6 +28,8 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 builder.Services.AddTicketingAuth();
 
+builder.Services.AddTicketingRateLimits();
+
 if (builder.Environment.IsDevelopment())
 {
     builder.Services.AddAdminSeed();
@@ -44,6 +47,8 @@ app.MapHealthEndpoints();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.UseRateLimiter();
 
 var api = app.MapGroup("/api/v1");
 api.MapAuthEndpoints();
