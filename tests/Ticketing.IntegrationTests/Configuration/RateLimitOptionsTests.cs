@@ -12,7 +12,9 @@ public sealed class RateLimitOptionsTests
     {
         await using var api = new ApiFactory(ApiFactory.UnreachableDatabase);
 
-        api.Services.GetRequiredService<IOptions<RateLimitOptions>>().Value.HoldsPerUser.ShouldBe(10);
+        var limits = api.Services.GetRequiredService<IOptions<RateLimitOptions>>().Value;
+
+        (limits.HoldsPerUser, limits.LoginsPerIp).ShouldBe((10, 5));
     }
 
     [Theory]

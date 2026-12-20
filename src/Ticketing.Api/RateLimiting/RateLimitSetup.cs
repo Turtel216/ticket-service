@@ -36,6 +36,7 @@ internal static class RateLimitingSetup
             };
 
             limiter.AddPolicy(RateLimitPolicies.HoldsPerUser, static http => PerWindow(CallerOf(http), Limits(http).HoldsPerUser));
+            limiter.AddPolicy(RateLimitPolicies.LoginsPerIp, static http => PerWindow(AddressOf(http), Limits(http).LoginsPerIp));
         });
     }
 

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Ticketing.Api.ErrorHandling;
+using Ticketing.Api.RateLimiting;
 using Ticketing.Application.Abstractions;
 using Ticketing.Application.Auth.Login;
 using Ticketing.Application.Auth.Register;
@@ -14,7 +15,7 @@ internal static class AuthEndpoints
         var auth = api.MapGroup("/auth").WithTags("Auth").AllowAnonymous();
 
         auth.MapPost("/register", RegisterAsync);
-        auth.MapPost("login", LoginAsync);
+        auth.MapPost("/login", LoginAsync).RequireRateLimiting(RateLimitPolicies.LoginsPerIp);
 
         return api;
     }
