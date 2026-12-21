@@ -6,6 +6,7 @@ using Ticketing.Api.RateLimiting;
 using Ticketing.Application.Holds;
 using Ticketing.Application.Holds.CreateHold;
 using Ticketing.Application.Holds.GetHold;
+using Ticketing.Application.Holds.ReleaseHold;
 
 namespace Ticketing.Api.Endpoints;
 
@@ -25,6 +26,7 @@ internal static class HoldEndpoints
 
         var holds = api.MapGroup("/holds").WithTags("Holds").RequireAuthorization(AuthPolicies.Customer);
         holds.MapGet("/{holdId:guid}", GetHoldAsync).WithName(GetHoldRoute);
+        holds.MapDelete("/{holdId:guid}", ReleaseHoldAsync);
 
         return api;
     }
@@ -39,6 +41,13 @@ internal static class HoldEndpoints
     private static async Task<Results<Ok<HoldDetails>, ProblemHttpResult>> GetHoldAsync(
     Guid holdId, GetHoldHandler handler, CancellationToken cancellationToken) =>
     (await handler.Handle(new GetHoldQuery(holdId), cancellationToken)).ToHttpResult(TypedResults.Ok);
+
+    // 204 whether this call released the hold or an earlier one did.
+    private static async Task<Results<NoContent, ProblemHttpResult>> ReleaseHoldAsync(
+        Guid holdId, ReleaseHoldHandler handler, CancellationToken cancellationToken) =>
+        (await handler.Handle(new ReleaseHoldCommand(holdId), cancellationToken))
+            .ToHttpResult(static _ => TypedResults.NoContent());
+
 
 }
 

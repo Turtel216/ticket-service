@@ -22,6 +22,10 @@ internal static class HoldsApi
     public static Task<HttpResponseMessage> GetHoldAsync(this HttpClient client, Guid holdId) =>
     client.GetAsync(new Uri($"/api/v1/holds/{holdId}", UriKind.Relative), Ct);
 
+    public static Task<HttpResponseMessage> ReleaseHoldAsync(this HttpClient client, Guid holdId) =>
+    client.DeleteAsync(new Uri($"/api/v1/holds/{holdId}", UriKind.Relative), Ct);
+
+
     /// <summary>Holds the seats through the API and returns the new hold's ID.</summary>
     public static async Task<Guid> HoldSeatsAsync(this HttpClient client, Guid eventId, params IEnumerable<Guid> seatIds)
     {
