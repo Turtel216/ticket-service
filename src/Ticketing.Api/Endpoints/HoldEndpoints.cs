@@ -12,6 +12,9 @@ namespace Ticketing.Api.Endpoints;
 /// <summary>Holds: a Customer reserves seats for a limited time.</summary>
 internal static class HoldEndpoints
 {
+    /// <summary>The route a created holds Location points at.</summary>
+    private const string GetHoldRoute = "GetHold";
+
     public static IEndpointRouteBuilder MapHoldEndpoints(this IEndpointRouteBuilder api)
     {
         // An Admin is not a Customer and cannot hold seats.
@@ -21,15 +24,17 @@ internal static class HoldEndpoints
             .RequireRateLimiting(RateLimitPolicies.HoldsPerUser);
 
         var holds = api.MapGroup("/holds").WithTags("Holds").RequireAuthorization(AuthPolicies.Customer);
-        holds.MapGet("/{holdId:guid}", GetHoldAsync);
+        holds.MapGet("/{holdId:guid}", GetHoldAsync).WithName(GetHoldRoute);
 
         return api;
     }
 
-    private static async Task<Results<Created<HoldDetails>, ProblemHttpResult>> CreateHoldAsync(
-        Guid eventId, CreateHoldRequest request, CreateHoldHandler handler, CancellationToken cancellationToken) =>
-        (await handler.Handle(new CreateHoldCommand(eventId, request.SeatIds), cancellationToken))
-            .ToHttpResult(static hold => TypedResults.Created((string?)null, hold));
+
+    private static async Task<Results<CreatedAtRoute<HoldDetails>, ProblemHttpResult>> CreateHoldAsync(
+            Guid eventId, CreateHoldRequest request, CreateHoldHandler handler, CancellationToken cancellationToken) =>
+            (await handler.Handle(new CreateHoldCommand(eventId, request.SeatIds), cancellationToken))
+                .ToHttpResult(static hold => TypedResults.CreatedAtRoute(hold, GetHoldRoute, new { holdId = hold.HoldId }));
+
 
     private static async Task<Results<Ok<HoldDetails>, ProblemHttpResult>> GetHoldAsync(
     Guid holdId, GetHoldHandler handler, CancellationToken cancellationToken) =>

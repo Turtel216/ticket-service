@@ -97,6 +97,21 @@ public sealed class GetHoldTests(PostgresFixture postgres) : IntegrationTest(pos
         await ShouldBeProblemAsync(response, HttpStatusCode.Unauthorized, "unauthenticated");
     }
 
+    [Fact]
+    public async Task A_new_hold_points_its_location_at_itself()
+    {
+        var seeded = await SeedEventAsync(seatCount: 1);
+        var client = CreateClient(await CreateUserAsync());
+        var created = await client.CreateHoldAsync(seeded.Event.Id, seeded.Seats[0].Id);
+        var holdId = (await created.JsonAsync()).GetProperty("holdId").GetGuid();
+
+        created.Headers.Location.ShouldNotBeNull().AbsolutePath.ShouldBe($"/api/v1/holds/{holdId}");
+        var fetched = await client.GetAsync(created.Headers.Location, Ct);
+        fetched.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await fetched.JsonAsync()).GetProperty("holdId").GetGuid().ShouldBe(holdId);
+    }
+
+
     private static IEnumerable<(Guid Id, string? Label)> Seats(JsonElement body) =>
         body.GetProperty("seats").EnumerateArray()
             .Select(static s => (s.GetProperty("seatId").GetGuid(), s.GetProperty("label").GetString()));
@@ -106,4 +121,5 @@ public sealed class GetHoldTests(PostgresFixture postgres) : IntegrationTest(pos
         response.StatusCode.ShouldBe(status);
         (await response.JsonAsync()).GetProperty("code").GetString().ShouldBe(code);
     }
+
 }
