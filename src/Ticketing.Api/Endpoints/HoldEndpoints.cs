@@ -5,6 +5,7 @@ using Ticketing.Api.ErrorHandling;
 using Ticketing.Api.RateLimiting;
 using Ticketing.Application.Holds;
 using Ticketing.Application.Holds.CreateHold;
+using Ticketing.Application.Holds.GetHold;
 
 namespace Ticketing.Api.Endpoints;
 
@@ -19,6 +20,9 @@ internal static class HoldEndpoints
             .RequireAuthorization(AuthPolicies.Customer)
             .RequireRateLimiting(RateLimitPolicies.HoldsPerUser);
 
+        var holds = api.MapGroup("/holds").WithTags("Holds").RequireAuthorization(AuthPolicies.Customer);
+        holds.MapGet("/{holdId:guid}", GetHoldAsync);
+
         return api;
     }
 
@@ -26,6 +30,11 @@ internal static class HoldEndpoints
         Guid eventId, CreateHoldRequest request, CreateHoldHandler handler, CancellationToken cancellationToken) =>
         (await handler.Handle(new CreateHoldCommand(eventId, request.SeatIds), cancellationToken))
             .ToHttpResult(static hold => TypedResults.Created((string?)null, hold));
+
+    private static async Task<Results<Ok<HoldDetails>, ProblemHttpResult>> GetHoldAsync(
+    Guid holdId, GetHoldHandler handler, CancellationToken cancellationToken) =>
+    (await handler.Handle(new GetHoldQuery(holdId), cancellationToken)).ToHttpResult(TypedResults.Ok);
+
 }
 
 /// <summary>The body of <c>POST /events/{eventId}/holds</c>: <c>{ "seatIds": [...] }</c>.</summary>
