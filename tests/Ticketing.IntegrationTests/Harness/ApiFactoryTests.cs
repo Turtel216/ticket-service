@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
+using Ticketing.Infrastructure.Background;
 using static Ticketing.IntegrationTests.Persistence.Seeded;
 
 namespace Ticketing.IntegrationTests.Harness;
@@ -27,4 +29,15 @@ public sealed class ApiFactoryTests
 
         Should.Throw<ObjectDisposedException>(() => services.GetRequiredService<TimeProvider>());
     }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public async Task The_background_sweep_runs_only_when_asked_for(bool sweepInBackground, int services)
+    {
+        await using var api = new ApiFactory(ApiFactory.UnreachableDatabase, new FakeTimeProvider(Now), sweepInBackground);
+
+        api.Services.GetServices<IHostedService>().OfType<HoldExpiryService>().Count().ShouldBe(services);
+    }
+
 }

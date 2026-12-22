@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Ticketing.Infrastructure.Auth;
+using Ticketing.Infrastructure.Background;
 using Ticketing.Infrastructure.Persistence;
 
 namespace Ticketing.IntegrationTests;
@@ -12,8 +13,10 @@ namespace Ticketing.IntegrationTests;
 /// <summary>
 ///  The real API host in memory, wired to the given database. Runs in the Testing enviroment,
 ///  so no Development-only settings or seeding apply. Pass a clock to control time, such as a FakeTimeProvider.
+///  The background sweep is off unless asked for, so it cannot change rows behind a test's back.
 /// </summary>
-public sealed class ApiFactory(string connectionString, TimeProvider? time = null) : WebApplicationFactory<Program>
+public sealed class ApiFactory(string connectionString, TimeProvider? time = null, bool sweepInBackground = false)
+    : WebApplicationFactory<Program>
 {
     /// <summary>
     /// Refuses connections at once, for tests of how the API behaves without its database.
@@ -34,6 +37,12 @@ public sealed class ApiFactory(string connectionString, TimeProvider? time = nul
                     {
                         services.Replace(ServiceDescriptor.Singleton(time));
                     }
+
+                    if (!sweepInBackground)
+                    {
+                        services.Remove(services.Single(static service => service.ImplementationType == typeof(HoldExpiryService)));
+                    }
+
                 });
 }
 

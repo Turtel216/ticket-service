@@ -45,6 +45,8 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddHostedService<HoldExpiryService>();
+
         services.AddScoped<HoldExpirySweeper>();
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
