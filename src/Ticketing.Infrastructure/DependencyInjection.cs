@@ -39,6 +39,12 @@ public static class DependencyInjection
 
         services.AddSingleton(static services => services.GetRequiredService<IOptions<HoldOptions>>().Value.ToPolicy());
 
+        services.AddOptions<ExpiryOptions>()
+            .BindConfiguration(ExpiryOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
 
         // A missing or short signing key fails at startup

@@ -22,7 +22,7 @@ public sealed class ReleaseHoldHandler(IAppDbContext db, ICurrentUser caller, Ti
             return ApplicationErrors.NotFound;
         }
 
-        // Tracked and in ascending ID order, like every write to seats (Must 7).
+        // Tracked and in ascending ID order, like every write to seats.
         List<Guid> seatIds = [.. hold.Items.Select(static item => item.SeatId)];
         var seats = await db.Seats
             .Where(s => seatIds.Contains(s.Id))
@@ -34,7 +34,7 @@ public sealed class ReleaseHoldHandler(IAppDbContext db, ICurrentUser caller, Ti
 
     private async Task<Result<Unit>> SaveAsync(Guid holdId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        // The hold and its seats in one write (Must 3). Nothing to write when the hold was already Released.
+        // The hold and its seats in one write. Nothing to write when the hold was already Released.
         try
         {
             await db.SaveChangesAsync(cancellationToken);
