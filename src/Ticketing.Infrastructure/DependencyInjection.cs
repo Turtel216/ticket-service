@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Ticketing.Application.Abstractions;
 using Ticketing.Infrastructure.Auth;
+using Ticketing.Infrastructure.Background;
 using Ticketing.Infrastructure.Configuration;
 using Ticketing.Infrastructure.Persistence;
 using Ticketing.Infrastructure.Seeding;
@@ -44,6 +45,7 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddScoped<HoldExpirySweeper>();
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
 
