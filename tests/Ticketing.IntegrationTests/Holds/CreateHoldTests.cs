@@ -67,19 +67,35 @@ public sealed class CreateHoldTests(PostgresFixture postgres) : IntegrationTest(
     }
 
     [Fact]
-    public async Task A_seat_whose_hold_lapsed_can_be_held_again_before_any_sweep()
+    public async Task Expired_seat_is_bookable_without_sweeper()
     {
         var seeded = await SeedEventAsync(seatCount: 1);
-        var seat = seeded.Seats[0];
-        await Postgres.HoldAsync(seeded.Event.Id, [seat.Id], at: Now);
-        Time.SetUtcNow(Now + Policy.Duration);
+        var seat = seeded.Seats[0].Id;
+        var users = await CreateUsersAsync(2);
+        var (first, second) = (CreateClient(users[0]), CreateClient(users[1]));
+        var lapsed = await first.HoldSeatsAsync(seeded.Event.Id, seat);
+        Time.Advance(Policy.Duration + TimeSpan.FromSeconds(1));
 
-        var response = await CreateClient(await CreateUserAsync()).CreateHoldAsync(seeded.Event.Id, seat.Id);
+        var response = await second.CreateHoldAsync(seeded.Event.Id, seat);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         var holdId = (await response.JsonAsync()).GetProperty("holdId").GetGuid();
+        var firstNow = await first.GetHoldAsync(lapsed);
+
+        (await firstNow.JsonAsync()).GetProperty("status").GetString().ShouldBe("Expired", "the first user has lost the seat");
+        await ShouldBeProblemAsync(await first.ReleaseHoldAsync(lapsed), HttpStatusCode.Conflict, "hold_not_active");
+
         await using var db = CreateDbContext();
         (await db.Seats.SingleAsync(Ct)).HoldId.ShouldBe(holdId);
+
+        var firstHold = await db.Holds.SingleAsync(h => h.Id == lapsed, Ct);
+        firstHold.Status.ShouldBe(HoldStatus.Active, "no sweep has marked it Expired");
+
+        // Checkout has no endpoint yet.
+        firstHold.BeginCheckout([], Policy, Time.GetUtcNow())
+            .Match(static _ => "checkout started", static error => error.Code)
+            .ShouldBe("hold_not_active");
+
     }
 
     [Fact]
