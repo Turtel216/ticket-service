@@ -114,17 +114,10 @@ public sealed class OpenHoldTests(PostgresFixture postgres) : IntegrationTest(po
         foreach (var (customer, round) in customers.Select(static (c, i) => (c, i)))
         {
             var client = CreateClient(customer);
-            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var requests = new[] { seeded.Seats[2 * round], seeded.Seats[(2 * round) + 1] }
-                .Select(async seat =>
-                {
-                    await start.Task;
-                    return await client.CreateHoldAsync(seeded.Event.Id, seat.Id);
-                })
-                .ToList();
-            start.SetResult();
+            var responses = await Race.RunAsync(
+                () => client.CreateHoldAsync(seeded.Event.Id, seeded.Seats[2 * round].Id),
+                () => client.CreateHoldAsync(seeded.Event.Id, seeded.Seats[(2 * round) + 1].Id));
 
-            var responses = await Task.WhenAll(requests);
 
             responses.Select(static r => r.StatusCode).Order().ToList()
                 .ShouldBe([HttpStatusCode.Created, HttpStatusCode.Conflict], $"round {round}");

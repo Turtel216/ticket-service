@@ -149,7 +149,7 @@ public sealed class HoldExpirySweeperTests(PostgresFixture postgres) : Integrati
 
         Time.SetUtcNow(HoldsExpire);
 
-        var results = await Task.WhenAll(SweepAsync(), SweepAsync());
+        var results = await Race.RunAsync(() => SweepAsync(), () => SweepAsync());
 
         results.Sum(static r => r.SeatsReleased).ShouldBe(2 * Holds, "no seat is released twice");
         results.Sum(static r => r.HoldsExpired).ShouldBe(Holds, "no hold expires twice");
